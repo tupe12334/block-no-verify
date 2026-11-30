@@ -1,6 +1,7 @@
 import type { CheckCommandOptions } from './check-command-options.js'
 import type { CheckResult } from './check-result.js'
 import { checkCommandText } from './check-command-text.js'
+import { dropPatternRemovalWords } from './drop-pattern-removal-words.js'
 import { expandParameterWords } from './expand-parameter-words.js'
 import { checkMaskedMessageValues } from './check-masked-message-values.js'
 import { InputTooLongError } from './input-too-long-error.js'
@@ -157,16 +158,19 @@ function checkVariants(
  * deeper than {@link MAX_NESTING}, whose checks would do more than
  * {@link MAX_SCAN_WORK} scan work, or that is longer than
  * {@link MAX_INPUT_LENGTH} characters, is blocked.
- * @param input - The command input to check (typically from stdin in AI agent
+ * @param rawInput - The command input to check (typically from stdin in AI agent
  *   hooks). May be an empty string when the invocation is a non-shell tool
  *   call (e.g. an MCP tool).
  * @param options - Optional context such as the invoked tool name.
  * @returns CheckResult indicating whether the command should be blocked.
  */
 export function checkCommand(
-  input: string,
+  rawInput: string,
   options?: CheckCommandOptions
 ): CheckResult {
+  // Pattern words are never printed or run, and shell-quote cannot parse
+  // some of them (see dropPatternRemovalWords).
+  const input = dropPatternRemovalWords(rawInput)
   if (nesting === 0) {
     checked = new Map()
     budget = MAX_SCAN_WORK
