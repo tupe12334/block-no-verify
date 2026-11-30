@@ -21,6 +21,9 @@ describe('allowedHookFolderSettings', () => {
     `git -c ${HP}=.githooks -c ${HP}=/tmp/x commit`,
     `git config ${HP} .githooks && git config ${HP} $HOOKS`,
     `git -c ${HP}= push`,
+    `git -C /other -c ${HP}=.githooks commit`,
+    `cd /other && git config ${HP} .githooks`,
+    `GIT_DIR=/x git config ${HP} .githooks`,
   ])('returns undefined for %j', command => {
     expect(allowedHookFolderSettings(command)).toBeUndefined()
   })

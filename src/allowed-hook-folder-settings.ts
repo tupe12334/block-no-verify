@@ -5,6 +5,14 @@ const REPO_HOOK_FOLDERS = new Set(['.githooks', '.husky', '.husky/_'])
 const OTHER_SCOPE =
   /(?:^|\s)(?:--global|--system|--worktree|--file|-f)(?=[\s=]|$)/
 
+/**
+ * Words that point git at another repo or directory (`-C`, `--git-dir`,
+ * `--work-tree`, `GIT_DIR=`, `GIT_WORK_TREE=`) or change the shell directory
+ * (`cd`). The hook cannot tell which repo git uses then, so no allow applies.
+ */
+const REPO_REDIRECT =
+  /(?:^|\s)-C\s|--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE=|(?:^|[\s;&|(])cd\s/
+
 /** `-c core.hooksPath=<value>`, with optional quotes around the value. */
 const DASH_C =
   /(?:^|[\s'"(;&|])-c\s+(["']?)core\.hookspath=(["']?)(?<value>[^\s"';&|()`]*)\2\1/gi
@@ -32,13 +40,15 @@ function toRepoHookFolder(value: string): string | undefined {
  * only when every core.hooksPath setting in the command has an allowed plain
  * form and an allowed value. One bad setting makes the whole result undefined.
  * Scope flags (`--global`, `--system`, `--file`, `-f`, `--worktree`) make the
- * result undefined too. The env forms (GIT_CONFIG_*) are not handled here, so
+ * result undefined too. So do words that redirect git to another repo or
+ * directory (`-C`, `--git-dir`, `--work-tree`, `GIT_DIR=`, `GIT_WORK_TREE=`)
+ * and a `cd`, because the hook cannot know which repo git will use. The env forms (GIT_CONFIG_*) are not handled here, so
  * the caller still blocks them.
  * @param input - The command string to scan.
  * @returns The canonical folder names, or undefined when any setting is not allowed.
  */
 export function allowedHookFolderSettings(input: string): string[] | undefined {
-  if (OTHER_SCOPE.test(input)) return undefined
+  if (OTHER_SCOPE.test(input) || REPO_REDIRECT.test(input)) return undefined
   const settingCount = [...input.matchAll(/core\.hookspath/gi)].length
   const folders: string[] = []
   for (const match of [...input.matchAll(DASH_C), ...input.matchAll(CONFIG)]) {

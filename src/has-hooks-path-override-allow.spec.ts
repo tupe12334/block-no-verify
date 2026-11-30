@@ -49,7 +49,7 @@ describe('core.hooksPath set to a standard in-repo hook folder', () => {
 
   it('allows the real case inside ssh, without a local tracked check', () => {
     setGit('')
-    const command = `ssh nixos 'cd ~/repo && git config ${HP} .githooks'`
+    const command = `ssh nixos 'git config ${HP} .githooks'`
     expect(hasHooksPathOverride(command)).toBe(false)
     expect(checkCommand(command).blocked).toBe(false)
   })
@@ -57,6 +57,23 @@ describe('core.hooksPath set to a standard in-repo hook folder', () => {
   it('allows a setting when the cwd is not inside a git work tree', () => {
     setGit('', 'false')
     expect(hasHooksPathOverride(`git config ${HP} .githooks`)).toBe(false)
+  })
+})
+
+describe('core.hooksPath with a redirect to another repo or directory', () => {
+  beforeEach(() => {
+    setGit('.githooks/pre-push\n')
+  })
+
+  it.each([
+    `git -C /other -c ${HP}=.githooks commit -m x`,
+    `cd /other && git config ${HP} .githooks`,
+    `GIT_DIR=/x git config ${HP} .githooks`,
+    `git --git-dir=/other/.git config ${HP} .githooks`,
+    `git --work-tree /other config ${HP} .githooks`,
+    `GIT_WORK_TREE=/other git config ${HP} .githooks`,
+  ])('blocks %j', command => {
+    expect(hasHooksPathOverride(command)).toBe(true)
   })
 })
 
