@@ -61,6 +61,9 @@ const blocked = [
   `x=-q; git ${param(':-', 'commit')} -n x`,
   `export x=-q; git commit ${param(':-', '-m')} -n x`,
   `x=-q\ngit commit ${param(':-', '-m')} -n x`,
+  // A program name the hook cannot resolve may be git (#175).
+  '$x commit -n -m x',
+  `x=gitXX; ${param('%', 'XX')} commit -n -m x`,
 ]
 
 const allowed = [
@@ -69,8 +72,6 @@ const allowed = [
   `${param(':-', 'ls')} -la`,
   `${param(':-', 'git')} commit -m ok`,
   `git commit -m "${param(':-', 'msg')}"`,
-  // An unknown program name stays allowed, as for any unset variable.
-  '$x commit -n -m x',
 ]
 
 describe('checkCommand: parameter expansion words', () => {

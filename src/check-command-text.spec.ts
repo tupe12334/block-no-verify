@@ -91,7 +91,7 @@ describe('checkCommandText', () => {
     ).toBe(true)
     expect(
       checkCommandText(
-        `${param(':-', 'git')} commit -n -m x`,
+        `git ${param(':-', 'commit')} -n -m x`,
         undefined,
         checkCommand
       ).blocked
