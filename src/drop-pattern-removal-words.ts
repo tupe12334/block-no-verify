@@ -1,37 +1,36 @@
 /**
- * Matches the start of a `${NAME%`, `${NAME%%`, `${NAME#` or `${NAME##`
- * pattern-removal expansion. NAME may be a variable, a positional parameter
- * or `@`/`*`.
+ * Matches, at one index, the start of a `${NAME%`, `${NAME%%`, `${NAME#` or
+ * `${NAME##` pattern-removal expansion. NAME may be a variable, a positional
+ * parameter or `@`/`*`.
+ * A `#` may come escaped as `\#`, since stripShellComments escapes word hashes.
  */
 const PATTERN_REMOVAL_START =
-  /\$\{([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*])(%%?|##?)/g
+  /\$\{([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*])(%%|%|##|\\#\\#|\\##|#\\#|\\?#)/y
+
+/**
+ * Characters a dropped word may not hold. `$`, a backtick or `{` may run or
+ * nest something. A newline may end a comment or a heredoc. A `'` may close
+ * a single-quoted span, so a word without one can never reach past the text
+ * bash reads as literal, even when the quote tracking here is wrong.
+ */
+const UNSAFE_WORD_CHARS = new Set(['$', '`', '{', '\n', "'"])
 
 /**
  * Returns the index of the `}` that closes a pattern word starting at
- * `start`, honoring quotes and backslash escapes in the word. Returns -1 when
- * the word holds a `$`, backtick or `{` (it may run or nest something) or
- * never closes.
+ * `start`, honoring double quotes and backslash escapes in the word.
  * @param text - The command text.
  * @param start - Index of the word's first character.
- * @returns The index of the closing `}`, or -1.
+ * @returns The index of the closing `}`, or -1 when the word holds an unsafe
+ *   character (see {@link UNSAFE_WORD_CHARS}) or never closes.
  */
 function findWordEnd(text: string, start: number): number {
-  let quote = ''
+  let inDouble = false
   for (let i = start; i < text.length; i++) {
     const char = text.charAt(i)
-    if (quote === "'") {
-      if (char === "'") quote = ''
-    } else if (char === '\\') {
-      i += 1
-    } else if (char === '$' || char === '`' || char === '{') {
-      return -1
-    } else if (quote === '"') {
-      if (char === '"') quote = ''
-    } else if (char === '"' || char === "'") {
-      quote = char
-    } else if (char === '}') {
-      return i
-    }
+    if (UNSAFE_WORD_CHARS.has(char)) return -1
+    if (char === '\\') i += 1
+    else if (char === '"') inDouble = !inDouble
+    else if (char === '}' && !inDouble) return i
   }
   return -1
 }
@@ -44,24 +43,38 @@ function findWordEnd(text: string, start: number): number {
  * `"${r%"a b"}"`), and throws `Bad substitution`, so the hook would fail
  * closed on valid commands.
  *
- * A word that holds a `$`, backtick or `{` keeps its form, so any command
- * substitution in it is still checked (or still fails closed).
- * @param text - The command text.
+ * Only a `${` that bash expands is rewritten: one in single quotes or after
+ * a backslash is literal text and keeps its form. A word with an unsafe
+ * character (see {@link UNSAFE_WORD_CHARS}) keeps its form too, so any
+ * substitution in it is still checked, or still fails closed. Run it after
+ * heredoc bodies and comments are stripped.
+ * @param text - The command text, without heredoc bodies or comments.
  * @returns `text` with each such pattern word removed.
  */
 export function dropPatternRemovalWords(text: string): string {
   let result = ''
-  let last = 0
-  PATTERN_REMOVAL_START.lastIndex = 0
-  let match = PATTERN_REMOVAL_START.exec(text)
-  while (match !== null) {
-    const end = findWordEnd(text, match.index + match[0].length)
-    if (end !== -1) {
-      result += `${text.slice(last, match.index)}\${${match[1]}}`
-      last = end + 1
-      PATTERN_REMOVAL_START.lastIndex = last
+  let inSingle = false
+  for (let i = 0; i < text.length; i++) {
+    const char = text.charAt(i)
+    if (inSingle) {
+      if (char === "'") inSingle = false
+    } else if (char === '\\') {
+      result += text.slice(i, i + 2)
+      i += 1
+      continue
+    } else if (char === "'") {
+      inSingle = true
+    } else if (char === '$') {
+      PATTERN_REMOVAL_START.lastIndex = i
+      const match = PATTERN_REMOVAL_START.exec(text)
+      const end = match === null ? -1 : findWordEnd(text, i + match[0].length)
+      if (match !== null && end !== -1) {
+        result += `\${${match[1]}}`
+        i = end
+        continue
+      }
     }
-    match = PATTERN_REMOVAL_START.exec(text)
+    result += char
   }
-  return result + text.slice(last)
+  return result
 }

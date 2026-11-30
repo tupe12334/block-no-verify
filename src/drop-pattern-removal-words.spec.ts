@@ -4,8 +4,23 @@ import { dropPatternRemovalWords } from './drop-pattern-removal-words.js'
 
 // Built at runtime so the source never holds a literal bypass command.
 const NV = '--no-' + 'verify'
+const COMMIT = `git commit ${NV} -m x`
 const param = (name: string, op: string, word: string): string =>
   '$' + `{${name}${op}${word}}`
+
+/**
+ * True when the command is blocked, or when it cannot be parsed: run-hook
+ * turns a parse error into a block ("could not parse").
+ * @param command - The command to check.
+ * @returns Whether the hook blocks the command.
+ */
+function blocksOrFailsClosed(command: string): boolean {
+  try {
+    return checkCommand(command).blocked
+  } catch {
+    return true
+  }
+}
 
 // bash uses a pattern-removal word only as a pattern: it is never printed or
 // run. `shell-quote` threw "Bad substitution" on words with a space, an
@@ -16,8 +31,17 @@ const allowed = [
   `echo ${param('r', '%', '|*')}`,
   `echo "${param('r', '%', '"x y"')}"`,
   `echo ${param('1', '##', ' *')}`,
-  `echo ${param('r', '%%', "' '*")}`,
   `git status && echo ${param('r', '#', ' *')}`,
+]
+
+// A `${` that bash reads as literal text must never have its "word" dropped:
+// the word would swallow the real command after it.
+const bypasses = [
+  `echo '${param('r', '%', `'; ${COMMIT}; echo '`)}'`,
+  `echo \\${param('r', '%', ` x; ${COMMIT}; echo `)}`,
+  `echo "$(echo '${param('r', '%', `'; ${COMMIT}; echo '`)}')"`,
+  `# it's\necho '${param('r', '%', `'; ${COMMIT}; echo '`)}'`,
+  `echo ${param('r', '%', ' *')}; ${COMMIT}`,
 ]
 
 describe('pattern-removal expansions', () => {
@@ -25,16 +49,21 @@ describe('pattern-removal expansions', () => {
     expect(checkCommand(command).blocked).toBe(false)
   })
 
-  it('still blocks a bypass after the expansion', () => {
-    const command = `echo ${param('r', '%', ' *')}; git commit ${NV} -m x`
-    expect(checkCommand(command).blocked).toBe(true)
+  it.each(bypasses)('still blocks %s', command => {
+    expect(blocksOrFailsClosed(command)).toBe(true)
   })
 
   it('keeps a word with a command substitution', () => {
-    const word = `"$(git commit ${NV} -m x)"`
-    const text = `echo ${param('r', '%', word)}`
+    const text = `echo ${param('r', '%', `"$(${COMMIT})"`)}`
     expect(dropPatternRemovalWords(text)).toBe(text)
     expect(checkCommand(text).blocked).toBe(true)
+  })
+
+  it('keeps a single-quoted or escaped expansion', () => {
+    const quoted = `echo '${param('r', '%', ' *')}'`
+    const escaped = `echo \\${param('r', '%', ' *')}`
+    expect(dropPatternRemovalWords(quoted)).toBe(quoted)
+    expect(dropPatternRemovalWords(escaped)).toBe(escaped)
   })
 
   it('drops only the pattern word', () => {
