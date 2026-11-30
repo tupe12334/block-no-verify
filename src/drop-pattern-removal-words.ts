@@ -20,16 +20,20 @@ const UNSAFE_WORD_CHARS = new Set(['$', '`', '{', '\n', "'"])
  * `start`, honoring double quotes and backslash escapes in the word.
  * @param text - The command text.
  * @param start - Index of the word's first character.
- * @returns The index of the closing `}`, or -1 when the word holds an unsafe
- *   character (see {@link UNSAFE_WORD_CHARS}) or never closes.
+ * @returns The index of the closing `}`, or -1 when the word holds an unsafe,
+ *   even escaped, character (see {@link UNSAFE_WORD_CHARS}) or never closes.
  */
 function findWordEnd(text: string, start: number): number {
   let inDouble = false
   for (let i = start; i < text.length; i++) {
     const char = text.charAt(i)
     if (UNSAFE_WORD_CHARS.has(char)) return -1
-    if (char === '\\') i += 1
-    else if (char === '"') inDouble = !inDouble
+    if (char === '\\') {
+      // Where bash reads the `${` as literal text, the backslash is literal
+      // too, so an escaped unsafe character is unsafe as well.
+      if (UNSAFE_WORD_CHARS.has(text.charAt(i + 1))) return -1
+      i += 1
+    } else if (char === '"') inDouble = !inDouble
     else if (char === '}' && !inDouble) return i
   }
   return -1

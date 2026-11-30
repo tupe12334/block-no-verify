@@ -42,6 +42,9 @@ const bypasses = [
   `echo "$(echo '${param('r', '%', `'; ${COMMIT}; echo '`)}')"`,
   `# it's\necho '${param('r', '%', `'; ${COMMIT}; echo '`)}'`,
   `echo ${param('r', '%', ' *')}; ${COMMIT}`,
+  // `$'\''` makes the quote tracking here and bash disagree, so `\'` in the
+  // word would close bash's single-quoted span.
+  `echo $'\\'' '${param('r', '%', `\\'; ${COMMIT}; echo \\'`)}' '`,
 ]
 
 describe('pattern-removal expansions', () => {
@@ -64,6 +67,8 @@ describe('pattern-removal expansions', () => {
     const escaped = `echo \\${param('r', '%', ' *')}`
     expect(dropPatternRemovalWords(quoted)).toBe(quoted)
     expect(dropPatternRemovalWords(escaped)).toBe(escaped)
+    const escapedQuote = `echo ${param('r', '%', "\\' *")}`
+    expect(dropPatternRemovalWords(escapedQuote)).toBe(escapedQuote)
   })
 
   it('drops only the pattern word', () => {
