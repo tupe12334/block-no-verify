@@ -89,7 +89,11 @@ export function maskMessageValues(input: string): string {
       if (isProgramWord) program = token
       const masks =
         !isProgramWord && program !== undefined && isMessageProgram(program)
-      words.push(keepLiteral(masks ? maskToken(token, previous) : token))
+      // An empty token (`''`, or `$VAR` that shell-quote expands to nothing)
+      // must keep a visible word, or `git config core.hooksPath ''` reads as a
+      // read.
+      const word = keepLiteral(masks ? maskToken(token, previous) : token)
+      words.push(word === '' ? "''" : word)
       previous = token
     } else if ('op' in token) {
       words.push(token.op === 'glob' ? token.pattern : token.op)

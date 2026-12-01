@@ -1,4 +1,5 @@
 import { allowedHookFolderSettings } from './allowed-hook-folder-settings.js'
+import { setsHooksPathWithConfig } from './git-config-sets-hooks-path.js'
 import { hasEnvOverrideThatRuns } from './hooks-path-env-scope.js'
 import { isHookFolderTracked } from './hook-folder-tracked.js'
 
@@ -66,7 +67,8 @@ export function hasHooksPathOverride(input: string): boolean {
   // does not redirect hooks. `--global`, `--system` and `--file` are blocked.
   const setsHooksPath =
     /-c\s[^;&|()]*?["']?core\.hookspath\s*=/i.test(input) ||
-    (/\bconfig\b/.test(input) && /core\.hookspath\s*[= ]\s*\S/i.test(input))
+    /--config-env[= ]core\.hookspath/i.test(input) ||
+    setsHooksPathWithConfig(input)
   if (setsHooksPath && !onlyEnablesRepoHooks(input)) {
     return true
   }

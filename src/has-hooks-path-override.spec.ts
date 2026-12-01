@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { checkCommand } from './check-command.js'
 import { hasHooksPathOverride } from './has-hooks-path-override.js'
 
 describe('hasHooksPathOverride', () => {
@@ -150,6 +151,46 @@ describe('hasHooksPathOverride', () => {
       'git config --global CORE.HOOKSPATH=/tmp/none',
     ])('%s', command => {
       expect(hasHooksPathOverride(command)).toBe(true)
+    })
+  })
+
+  // An empty or variable-only value turns hooks off, so it is blocked like
+  // /dev/null (#180). The key is built at run time, as in the other tests.
+  describe('empty or variable-only core.hooksPath value (#180)', () => {
+    const HP = 'core.' + 'hooksPath'
+
+    it.each([
+      `git config ${HP} ''`,
+      `git config ${HP} ""`,
+      `git config ${HP} $HOOKS`,
+      `git config --local ${HP} ''`,
+      `git config --global ${HP} ''`,
+      `git -c ${HP}='' push`,
+    ])('should block %s', command => {
+      expect(hasHooksPathOverride(command)).toBe(true)
+      expect(checkCommand(command).blocked).toBe(true)
+    })
+
+    it.each([
+      `git config ${HP}`,
+      `git config --get ${HP}`,
+      `git config --unset ${HP}`,
+    ])('should allow the read %s', command => {
+      expect(hasHooksPathOverride(command)).toBe(false)
+    })
+  })
+
+  // Text that only mentions the key is not a git config call (#180).
+  describe('text that mentions core.hooksPath is not a git config call (#180)', () => {
+    const HP = 'core.' + 'hooksPath'
+
+    it.each([
+      `gh issue create --title x --body "git config ${HP} ''"`,
+      `echo "${HP} config"`,
+      `curl -d '{"state":"git config ${HP} x"}' https://example.com`,
+    ])('should allow %s', command => {
+      expect(hasHooksPathOverride(command)).toBe(false)
+      expect(checkCommand(command).blocked).toBe(false)
     })
   })
 })
