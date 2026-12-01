@@ -8,10 +8,11 @@ const OTHER_SCOPE =
 /**
  * Words that point git at another repo or directory (`-C`, `--git-dir`,
  * `--work-tree`, `GIT_DIR=`, `GIT_WORK_TREE=`) or change the shell directory
- * (`cd`). The hook cannot tell which repo git uses then, so no allow applies.
+ * (`cd`, `pushd`, `popd`). The hook cannot tell which repo git uses then, so no
+ * allow applies.
  */
 const REPO_REDIRECT =
-  /(?:^|\s)-C\s|--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE=|(?:^|[\s;&|(])cd\s/
+  /(?:^|\s)-C\s|--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE=|(?:^|[\s;&|(])(?:cd|pushd|popd)\s/
 
 /** `-c core.hooksPath=<value>`, with optional quotes around the value. */
 const DASH_C =

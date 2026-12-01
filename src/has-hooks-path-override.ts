@@ -6,17 +6,20 @@ import { isHookFolderTracked } from './hook-folder-tracked.js'
  * Returns true when every core.hooksPath setting in the command only enables a
  * standard in-repo hook folder (`.githooks`, `.husky`, `.husky/_`). Enabling
  * the repo's own committed hooks is not a bypass, so these are allowed. The
- * folder must hold a git-tracked file, checked from the hook's working
- * directory. A command with `ssh ` runs its git in another place, so that
- * check is skipped for it.
+ * folder must hold a committed file, checked from the hook's working
+ * directory. A setting inside an `ssh ` statement runs in the remote shell, so
+ * that check is skipped for it. Each statement is judged on its own, so an
+ * `ssh` word elsewhere in the command does not skip the check.
  * @param input - The command string to scan.
  * @returns True when the core.hooksPath settings are all allowed.
  */
 function onlyEnablesRepoHooks(input: string): boolean {
   const folders = allowedHookFolderSettings(input)
   if (folders === undefined) return false
-  if (input.includes('ssh ')) return true
-  return folders.every(isHookFolderTracked)
+  const runsLocally = input
+    .split(/[;&|()\n]/)
+    .some(part => /core\.hookspath/i.test(part) && !/^\s*ssh\s/.test(part))
+  return !runsLocally || folders.every(isHookFolderTracked)
 }
 
 /**
@@ -65,8 +68,9 @@ export function hasHooksPathOverride(input: string): boolean {
   // core.hooksPath` or `--get`/`--unset`) is intentionally not matched since it
   // does not redirect hooks. `--global`, `--system` and `--file` are blocked.
   const setsHooksPath =
-    /-c\s[^;&|()]*?["']?core\.hookspath\s*=/i.test(input) ||
-    (/\bconfig\b/.test(input) && /core\.hookspath\s*[= ]\s*\S/i.test(input))
+    /-c\s[^;&|()]*?["']?core\.hookspath["']?\s*=/i.test(input) ||
+    (/\bconfig\b/.test(input) &&
+      /core\.hookspath["']?\s*[= ]\s*\S/i.test(input))
   if (setsHooksPath && !onlyEnablesRepoHooks(input)) {
     return true
   }
