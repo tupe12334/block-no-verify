@@ -28,7 +28,7 @@ function setGit(tracked: string, inside = 'true'): void {
 
 describe('core.hooksPath set to a standard in-repo hook folder', () => {
   beforeEach(() => {
-    setGit('.githooks/pre-push\n')
+    setGit('.githooks/pre-push\n.husky/pre-commit\n.husky/_/pre-push\n')
   })
 
   it.each([
@@ -54,6 +54,10 @@ describe('core.hooksPath set to a standard in-repo hook folder', () => {
     expect(checkCommand(command).blocked).toBe(false)
   })
 
+  it('allows a quoted key with an allowed folder when it is tracked', () => {
+    expect(hasHooksPathOverride(`git config '${HP}' .githooks`)).toBe(false)
+  })
+
   it('allows a setting when the cwd is not inside a git work tree', () => {
     setGit('', 'false')
     expect(hasHooksPathOverride(`git config ${HP} .githooks`)).toBe(false)
@@ -68,6 +72,8 @@ describe('core.hooksPath with a redirect to another repo or directory', () => {
   it.each([
     `git -C /other -c ${HP}=.githooks commit -m x`,
     `cd /other && git config ${HP} .githooks`,
+    `pushd /other >/dev/null; git config ${HP} .githooks`,
+    `pushd /other && git config ${HP} .githooks; popd`,
     `GIT_DIR=/x git config ${HP} .githooks`,
     `git --git-dir=/other/.git config ${HP} .githooks`,
     `git --work-tree /other config ${HP} .githooks`,
@@ -100,6 +106,16 @@ describe('core.hooksPath blocked values and forms', () => {
 
   it('blocks a /dev/null value through checkCommand too', () => {
     expect(checkCommand(`git config ${HP} /dev/null`).blocked).toBe(true)
+  })
+
+  it.each([
+    `git config 'core.hooksPath' /dev/null`,
+    `git -c 'core.hooksPath'=/dev/null commit -m x`,
+    `git -c ${HP}=.githooks commit -m "ssh "`,
+    `git -c ${HP}=.githooks commit -m "ok"; ssh nixos 'git status'`,
+  ])('blocks %j when the folder has no committed file', command => {
+    setGit('')
+    expect(hasHooksPathOverride(command)).toBe(true)
   })
 
   it.each([
