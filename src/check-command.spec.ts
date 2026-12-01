@@ -129,6 +129,21 @@ describe('checkCommand', () => {
       expect(result.blocked).toBe(true)
     })
 
+    it.each([
+      `git config core.hooksPath ''`,
+      'git config core.hooksPath ""',
+      'git config --local core.hooksPath $HOOKS',
+    ])('should block an empty hooks path value: %s', command => {
+      expect(checkCommand(command).blocked).toBe(true)
+    })
+
+    it.each([
+      'git config --get core.hooksPath',
+      'git config --unset core.hooksPath',
+    ])('should allow reading or unsetting core.hooksPath: %s', command => {
+      expect(checkCommand(command).blocked).toBe(false)
+    })
+
     it('should allow a bare read of git config core.hooksPath', () => {
       const result = checkCommand('git config core.hooksPath')
       expect(result.blocked).toBe(false)

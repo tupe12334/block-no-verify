@@ -89,7 +89,11 @@ export function maskMessageValues(input: string): string {
       if (isProgramWord) program = token
       const masks =
         !isProgramWord && program !== undefined && isMessageProgram(program)
-      words.push(keepLiteral(masks ? maskToken(token, previous) : token))
+      const word = masks ? maskToken(token, previous) : token
+      // An empty word (`''`, `""`, or an unset `$VAR`) is still an argument:
+      // `git config core.hooksPath ''` turns every hook off (#180). Joined
+      // bare, it would vanish and the value check would see no value.
+      words.push(word === '' ? "''" : keepLiteral(word))
       previous = token
     } else if ('op' in token) {
       words.push(token.op === 'glob' ? token.pattern : token.op)
