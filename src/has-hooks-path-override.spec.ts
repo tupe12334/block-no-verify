@@ -193,4 +193,33 @@ describe('hasHooksPathOverride', () => {
       expect(checkCommand(command).blocked).toBe(false)
     })
   })
+
+  // Regressions from PR #182: the parsed check missed these, and the raw-text
+  // clause on the base branch blocked them.
+  describe('git config writes behind a variable program word or a script file (PR #182)', () => {
+    const HP = 'core.' + 'hooksPath'
+
+    it.each([
+      `"$GIT" config ${HP} /dev/null`,
+      `$GIT config ${HP} /dev/null`,
+      `"\${GIT}" config --local ${HP} /dev/null`,
+      `printf 'git config ${HP} /dev/null' > s.sh; sh s.sh`,
+      `echo 'git config ${HP} /dev/null' >> s.sh && bash s.sh`,
+      `printf 'git config ${HP} /dev/null' | tee s.sh; sh s.sh`,
+    ])('should block %s', command => {
+      expect(hasHooksPathOverride(command)).toBe(true)
+      expect(checkCommand(command).blocked).toBe(true)
+    })
+
+    it.each([
+      `"$GIT" config --get ${HP}`,
+      `"$GIT" config ${HP}`,
+      `printf 'git config ${HP} /dev/null'`,
+      `echo 'git config ${HP} /dev/null' > notes.txt`,
+      `gh issue create --body "git config ${HP} /dev/null" > out.txt`,
+    ])('should allow %s', command => {
+      expect(hasHooksPathOverride(command)).toBe(false)
+      expect(checkCommand(command).blocked).toBe(false)
+    })
+  })
 })

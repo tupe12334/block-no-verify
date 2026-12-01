@@ -10,6 +10,13 @@ const HOOKS_PATH_KEY = /^core\.hookspath(?:=|$)/i
 const GIT_PROGRAM = /^git(?:\.exe)?$/i
 
 /**
+ * A variable program word, such as `$GIT` or `${GIT}`, which may expand to git.
+ * The parser expands an unset one to an empty word, so an empty word counts too.
+ * shortcut: an env var set to a non-git value is not judged, upgrade when the parser keeps unexpanded words.
+ */
+const VARIABLE_PROGRAM = /^\$\{?\w+\}?$/
+
+/**
  * Returns true when one statement runs `git config` with a core.hooksPath key
  * that gets a value. The `git` word and the `config` word must be in the same
  * statement, and the key must come after `config`. The value is either after
@@ -19,7 +26,12 @@ const GIT_PROGRAM = /^git(?:\.exe)?$/i
  */
 function setsHooksPathInStatement(words: string[]): boolean {
   if (isDataStatement(words)) return false
-  const gitIndex = words.findIndex(word => GIT_PROGRAM.test(basename(word)))
+  const gitIndex = words.findIndex(
+    word =>
+      GIT_PROGRAM.test(basename(word)) ||
+      word === '' ||
+      VARIABLE_PROGRAM.test(word)
+  )
   if (gitIndex === -1) return false
   const configIndex = words.indexOf('config', gitIndex + 1)
   if (configIndex === -1) return false

@@ -2,6 +2,7 @@ import { allowedHookFolderSettings } from './allowed-hook-folder-settings.js'
 import { setsHooksPathWithConfig } from './git-config-sets-hooks-path.js'
 import { hasEnvOverrideThatRuns } from './hooks-path-env-scope.js'
 import { isHookFolderTracked } from './hook-folder-tracked.js'
+import { writesHooksPathScriptToRun } from './writes-hooks-path-script.js'
 
 /**
  * Returns true when every core.hooksPath setting in the command only enables a
@@ -71,7 +72,8 @@ export function hasHooksPathOverride(input: string): boolean {
   const setsHooksPath =
     /-c\s[^;&|()]*?["']?core\.hookspath["']?\s*=/i.test(input) ||
     /--config-env[= ]core\.hookspath/i.test(input) ||
-    setsHooksPathWithConfig(input)
+    setsHooksPathWithConfig(input) ||
+    writesHooksPathScriptToRun(input)
   if (setsHooksPath && !onlyEnablesRepoHooks(input)) {
     return true
   }
