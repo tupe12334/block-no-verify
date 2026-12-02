@@ -16,6 +16,14 @@ const PATTERN_REMOVAL_START =
 const UNSAFE_WORD_CHARS = new Set(['$', '`', '{', '\n', "'"])
 
 /**
+ * A dropped word must hold one of these: whitespace and the shell operators
+ * and quotes that make `shell-quote` throw `Bad substitution` inside a
+ * `${NAME…}` word. A word with none of these (`${x%XX}`) parses on its own
+ * and is left in place.
+ */
+const NEEDS_DROP = /[\s;&|()<>=`"']/
+
+/**
  * Returns the index of the `}` that closes a pattern word starting at
  * `start`, honoring double quotes and backslash escapes in the word.
  * @param text - The command text.
@@ -41,11 +49,15 @@ function findWordEnd(text: string, start: number): number {
 
 /**
  * Replaces each `${NAME%word}`-style pattern removal (`%`, `%%`, `#`, `##`)
- * with `${NAME}`. bash only uses the word as a pattern to cut from the
- * value: the word is never printed and never run. `shell-quote` cannot parse
- * a word that holds a space, an operator or quotes (`${r% *}`,
- * `"${r%"a b"}"`), and throws `Bad substitution`, so the hook would fail
- * closed on valid commands.
+ * whose word `shell-quote` cannot parse with `${NAME}`. bash only uses the
+ * word as a pattern to cut from the value: the word is never printed and
+ * never run. `shell-quote` throws `Bad substitution` on a word that holds
+ * whitespace, a shell operator or a quote (`${r% *}`, `${r%;*}`,
+ * `"${r%"a b"}"`), so the hook would fail closed on those valid commands.
+ *
+ * A word `shell-quote` can parse on its own (`${x%XX}`) is left in place: it
+ * stays a `$` word and is read as an unresolved program word, so its value
+ * cannot be resolved away by a `NAME=value` assignment in the same command.
  *
  * Only a `${` that bash expands is rewritten: one in single quotes or after
  * a backslash is literal text and keeps its form. A word with an unsafe
@@ -53,7 +65,7 @@ function findWordEnd(text: string, start: number): number {
  * substitution in it is still checked, or still fails closed. Run it after
  * heredoc bodies and comments are stripped.
  * @param text - The command text, without heredoc bodies or comments.
- * @returns `text` with each such pattern word removed.
+ * @returns `text` with each pattern word it cannot parse reduced to `${NAME}`.
  */
 export function dropPatternRemovalWords(text: string): string {
   let result = ''
@@ -72,7 +84,11 @@ export function dropPatternRemovalWords(text: string): string {
       PATTERN_REMOVAL_START.lastIndex = i
       const match = PATTERN_REMOVAL_START.exec(text)
       const end = match === null ? -1 : findWordEnd(text, i + match[0].length)
-      if (match !== null && end !== -1) {
+      if (
+        match !== null &&
+        end !== -1 &&
+        NEEDS_DROP.test(text.slice(i + match[0].length, end))
+      ) {
         result += `\${${match[1]}}`
         i = end
         continue

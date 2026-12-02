@@ -9,6 +9,7 @@ import { maskMessageValues } from './mask-message-values.js'
 import { findAliasCommands } from './find-alias-commands.js'
 import { findDerivedCommands } from './find-derived-commands.js'
 import { findUnknownSubcommandBypass } from './find-unknown-subcommand-bypass.js'
+import { checkUnresolvedProgram } from './check-unresolved-program.js'
 import { issuesUrl } from './package-info.js'
 
 /**
@@ -120,6 +121,11 @@ export function checkCommandText(
       reason: `BLOCKED: --no-verify is not allowed with git ${unknownSubcommand}, which may be an alias for a guarded command. Git hooks must not be bypassed. ${FALSE_POSITIVE_NOTE}`,
     }
   }
+
+  // A program word the hook cannot resolve (`$x`, `${x%…}`, `$(…)`) may be
+  // `git` when bash runs it (#175).
+  const unresolved = checkUnresolvedProgram(input, FALSE_POSITIVE_NOTE)
+  if (unresolved !== null) return unresolved
 
   if (!gitCommand) {
     return { blocked: false }
