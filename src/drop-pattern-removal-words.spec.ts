@@ -76,4 +76,15 @@ describe('pattern-removal expansions', () => {
       'a $' + '{r} b'
     )
   })
+
+  // A word shell-quote parses on its own is kept, so it stays a `$` word and
+  // an assignment in the same command cannot resolve it away.
+  it('keeps a plain pattern word', () => {
+    expect(dropPatternRemovalWords(`a ${param('x', '%', 'XX')} b`)).toBe(
+      `a ${param('x', '%', 'XX')} b`
+    )
+    expect(dropPatternRemovalWords(`a ${param('x', '%%', 'XX')} b`)).toBe(
+      `a ${param('x', '%%', 'XX')} b`
+    )
+  })
 })
