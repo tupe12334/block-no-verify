@@ -1,35 +1,12 @@
 // cspell:ignore allexport shopt
 import { detectGitCommand } from './detect-git-command.js'
 import { extractNestedStatements } from './extract-nested-statements.js'
+import { isDataStatement } from './is-data-statement.js'
 import { splitStatements } from './split-statements.js'
 import { tokenizeCommand } from './tokenize-command.js'
 
-// cspell:ignore fgrep egrep
-/** Programs that only print or search their arguments and never run them. */
-const DATA_PROGRAMS = new Set([
-  'echo',
-  'printf',
-  'cat',
-  'tee',
-  'grep',
-  'egrep',
-  'fgrep',
-])
-
 /** A leading `NAME=value` or `NAME+=value` word. */
 const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
-
-/**
- * Returns true when a statement only prints, copies or searches its words, so
- * an override written in those words is text, not a setting.
- * @param words - The statement's argv words.
- * @returns True when the statement is data.
- */
-function isDataStatement(words: string[]): boolean {
-  const head = words.find(word => !ASSIGNMENT.test(word))
-  if (head === undefined) return true
-  return DATA_PROGRAMS.has(head.slice(head.lastIndexOf('/') + 1))
-}
 
 /** Git subcommands that run no hooks, so a git call with one cannot run them. */
 const NON_HOOK_SUBCOMMANDS = new Set([
