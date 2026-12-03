@@ -106,14 +106,15 @@ Create `.cursor/hooks.json` in your project root:
   "hooks": {
     "beforeShellExecution": [
       {
-        "command": "pnpm exec block-no-verify"
+        "command": "pnpm exec block-no-verify",
+        "failClosed": true
       }
     ]
   }
 }
 ```
 
-> **Note:** Cursor hooks are in beta. See [Cursor Hooks Documentation](https://cursor.com/docs/agent/hooks) for the latest information.
+> **Note:** Setting `"failClosed": true` ensures Cursor blocks the shell command if the hook crashes, times out, or returns a non-zero exit code (Cursor hooks fail open by default). Cursor hooks are in beta; see [Cursor Hooks Documentation](https://cursor.com/docs/agent/hooks) for the latest information.
 
 ### Windsurf
 
