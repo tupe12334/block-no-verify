@@ -101,7 +101,7 @@ export function checkCommandText(
   // bypass (#93).
   const scanText = maskMessageValues(input)
 
-  if (hasHooksPathOverride(scanText)) {
+  if (hasHooksPathOverride(scanText, input)) {
     return {
       blocked: true,
       reason: `BLOCKED: Overriding core.hooksPath is not allowed${gitCommand === undefined ? '' : ` with git ${gitCommand}`}. Git hooks must not be bypassed. ${FALSE_POSITIVE_NOTE}`,

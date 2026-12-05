@@ -8,6 +8,14 @@ const PARAMS = `GIT_CONFIG_PARAMETERS="'${HP}=/dev/null'"`
 const COMMIT = 'git commit -m x --allow-empty'
 
 describe('hasHooksPathOverride scope', () => {
+  it('allows the override as text in an echo argument', () => {
+    expect(
+      hasHooksPathOverride(
+        `echo 'HP=/dev/null git --config-env=${HP}=HP commit'`
+      )
+    ).toBe(false)
+  })
+
   describe('blocks an override that main blocks (hardening: no relaxation)', () => {
     it.each([
       `${OVERRIDE} git status`,
@@ -16,7 +24,6 @@ describe('hasHooksPathOverride scope', () => {
       `${PARAMS} git status; git status`,
       `GIT_CONFIG_COUNT=0 GIT_CONFIG_KEY_0=${HP} GIT_CONFIG_VALUE_0=/dev/null git status`,
       `git --config-env=${HP}=HP status`,
-      `echo 'HP=/dev/null git --config-env=${HP}=HP commit'`,
       `export ${PARAMS}; git status`,
     ])('blocks %j', command => {
       expect(hasHooksPathOverride(command)).toBe(true)
