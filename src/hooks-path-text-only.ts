@@ -1,60 +1,70 @@
-// cspell:ignore fgrep egrep execdir okdir
 import { canMaskMessageValues } from './can-mask-message-values.js'
 import { ENV_ASSIGNMENT } from './env-assignment.js'
 import { extractNestedStatements } from './extract-nested-statements.js'
-import { onlyReadsGitConfig } from './git-config-read.js'
 import { isMessageProgram } from './is-message-program.js'
+import { keyStatementKind } from './key-statement.js'
 import { MESSAGE_OPTIONS } from './message-options.js'
-import { splitStatements } from './split-statements.js'
+import type { ParseToken } from './parse-token.js'
 import { tokenizeCommand } from './tokenize-command.js'
 
-/** Programs that only print or search their words and never run them. */
-const TEXT_PROGRAMS = new Set([
-  'echo',
-  'printf',
-  'cat',
-  'grep',
-  'egrep',
-  'fgrep',
-  'rg',
-  'find',
-])
-
-/** `find` actions that run a command, so its words are not only text. */
-const FIND_RUNS = new Set(['-exec', '-execdir', '-ok', '-okdir'])
+/** Shell control operators that end a statement. */
+const CONTROL_OPERATORS = new Set([';', '&&', '||', '|', '|&', '&'])
 
 /** The core.hooksPath key, matched case-insensitively like git does. */
 const HOOKS_PATH = /core\.hookspath/i
 
-/**
- * Returns the base name of a program word, without a path or `.exe`.
- * @param word - A program word.
- * @returns The lower-case base name.
- */
-function baseName(word: string): string {
-  const start = Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1
-  return word
-    .slice(start)
-    .toLowerCase()
-    .replace(/\.exe$/, '')
+/** One statement, with what its redirections and its pipe do. */
+interface Statement {
+  /** The argv words, without redirection operators and targets. */
+  words: string[]
+  /** True when it writes output to a file, which a later statement can read. */
+  writesFile: boolean
+  /** True when a `|` sends its output to the next statement. */
+  pipesOut: boolean
 }
 
 /**
- * Returns true when a statement only prints or searches its words. A bare
- * `git` word in it means unquoted newlines may have merged a git command into
- * the statement, and a backtick or `$(` may run one, so neither is text.
- * @param words - The statement's argv words.
- * @returns True when the statement is text only.
+ * Returns true when a word names core.hooksPath.
+ * @param word - An argv word.
+ * @returns True when the word holds the key.
  */
-function isTextStatement(words: string[]): boolean {
-  const head = words.findIndex(word => !ENV_ASSIGNMENT.test(word))
-  if (head === -1) return false
-  const [program, ...args] = words.slice(head)
-  if (!TEXT_PROGRAMS.has(baseName(program))) return false
-  if (args.some(word => baseName(word) === 'git' || /`|\$\(/.test(word))) {
-    return false
+function namesKey(word: string): boolean {
+  return HOOKS_PATH.test(word)
+}
+
+/**
+ * Splits a token stream into statements at control operators. Redirections
+ * are dropped from the words. An output redirection to a file other than
+ * `/dev/null`, or to a descriptor other than a number, marks the statement.
+ * @param tokens - The parsed token stream.
+ * @returns The statements, in order.
+ */
+function readStatements(tokens: ParseToken[]): Statement[] {
+  let current: Statement = { words: [], writesFile: false, pipesOut: false }
+  const statements = [current]
+  let redirect: string | undefined
+  for (const token of tokens) {
+    if (typeof token === 'string') {
+      if (redirect === undefined) current.words.push(token)
+      else {
+        const toFd = redirect === '>&' && /^\d+$/.test(token)
+        if (redirect.includes('>') && token !== '/dev/null' && !toFd) {
+          current.writesFile = true
+        }
+        redirect = undefined
+      }
+    } else if ('op' in token && CONTROL_OPERATORS.has(token.op)) {
+      current.pipesOut = token.op === '|' || token.op === '|&'
+      current = { words: [], writesFile: false, pipesOut: false }
+      statements.push(current)
+    } else if ('op' in token && /[<>]/.test(token.op) && token.op !== '<<<') {
+      // A descriptor number before the operator is not an argument.
+      const last = current.words.at(-1)
+      if (last !== undefined && /^\d+$/.test(last)) current.words.pop()
+      redirect = token.op
+    }
   }
-  return baseName(program) !== 'find' || !args.some(w => FIND_RUNS.has(w))
+  return statements
 }
 
 /**
@@ -81,38 +91,61 @@ function dropMessageValues(words: string[]): string[] {
 }
 
 /**
- * Returns true when every statement that names core.hooksPath only prints,
- * searches or reads it: a `git config` read, or an `echo`, `printf`, `cat`,
- * `grep`, `rg` or `find` (without `-exec`) word. Statements inside command
- * substitutions count too. Any other statement that names the key, such as a
- * write, an unset, an assignment or an unknown program, makes this false.
- * Commit message and PR body values are left out, but only when the
- * tokenizer's statements match the shell's (see `canMaskMessageValues`).
- * Input the tokenizer cannot parse, or where no statement names the key,
- * makes this false too.
+ * Returns true when every statement that names the key reads it, or prints
+ * or searches it with output that stays text: not written to a file, and
+ * piped only into more text programs. Text kept in a file or a pipe could
+ * reach a later write that does not name the key.
+ * @param statements - The statements, in order.
+ * @returns True when no statement can carry the key into a write.
+ */
+function keyStaysText(statements: Statement[]): boolean {
+  let nextKeepsText = true
+  for (const statement of [...statements].reverse()) {
+    const kind = keyStatementKind(statement.words)
+    const keepsText: boolean =
+      !statement.writesFile && (!statement.pipesOut || nextKeepsText)
+    if (statement.words.some(namesKey)) {
+      if (kind === 'other') return false
+      if (kind === 'text' && !keepsText) return false
+    }
+    nextKeepsText = kind === 'text' && keepsText
+  }
+  return true
+}
+
+/**
+ * Returns true when every statement that names core.hooksPath only reads it
+ * (`git config --get`, `--list`, a bare key) or prints or searches it
+ * (`echo`, `printf`, `cat`, `grep`, `rg`, `find`, `head`, `tail`, `wc`) with
+ * output that stays text. A statement in a command substitution may only read
+ * it. Commit message and PR body values are left out. Input with a heredoc,
+ * a comment, an alias or an unquoted newline (see `canMaskMessageValues`),
+ * input the tokenizer cannot parse, and input where no statement names the
+ * key all make this false.
  * @param input - The command text as written, with its quotes.
  * @returns True when no statement can set core.hooksPath.
  */
 export function namesHooksPathAsTextOnly(input: string): boolean {
-  let statements: string[][]
+  if (!canMaskMessageValues(input)) return false
+  let statements: Statement[]
+  let nested: string[][]
   try {
     const tokens = tokenizeCommand(input)
-    statements = [
-      ...splitStatements(tokens),
-      ...extractNestedStatements(tokens),
-    ]
+    statements = readStatements(tokens)
+    nested = extractNestedStatements(tokens)
   } catch {
     return false
   }
-  const namesKey = (words: string[]): boolean =>
-    words.some(word => HOOKS_PATH.test(word))
-  // The key may sit in text the tokenizer drops, such as a heredoc body that
-  // a program runs later: then nothing proves it is text.
-  if (!statements.some(namesKey)) return false
-  const masked = canMaskMessageValues(input)
-    ? statements.map(dropMessageValues)
-    : statements
-  return masked
-    .filter(namesKey)
-    .every(words => isTextStatement(words) || onlyReadsGitConfig(words))
+  const named = statements.some(statement => statement.words.some(namesKey))
+  if (!named && !nested.some(words => words.some(namesKey))) return false
+  const nestedWrites = nested.some(
+    words => words.some(namesKey) && keyStatementKind(words) !== 'read'
+  )
+  if (nestedWrites) return false
+  return keyStaysText(
+    statements.map(statement => ({
+      ...statement,
+      words: dropMessageValues(statement.words),
+    }))
+  )
 }

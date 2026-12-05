@@ -1,3 +1,4 @@
+// cspell:ignore fprint
 import { describe, it, expect } from 'vitest'
 import { checkCommand } from './check-command.js'
 
@@ -29,6 +30,10 @@ const ALLOWED = [
   `cat .git/config | grep ${HP}`,
   `git commit -m "docs: never run git config ${HP} /dev/null"`,
   `git config ${HP}\nls`,
+  `git config --get ${HP} 2>/dev/null`,
+  `git config --get ${HP} > /dev/null; echo $?`,
+  `git config --get ${HP} 2>&1 | head -1`,
+  `grep -rn ${HP} .git/config | head -3`,
   // Text in an echo argument is not run (was blocked before 1.4.8).
   `echo 'HP=/dev/null git --config-env=${HP}=HP commit'`,
 ]
@@ -57,6 +62,16 @@ const BLOCKED = [
   `echo x\n$G config ${HP} /dev/null`,
   `git config --unset ${HP}\nls`,
   `ls\ngit config unset ${HP}`,
+  `git config ${HP} --global`,
+  `git config ${HP} -z`,
+  `echo ${HP} > k; git config "$(cat k)" /dev/null`,
+  `echo ${HP} >> k; git config "$(cat k)" /dev/null`,
+  `printf -v K %s ${HP}; git config "$K" /dev/null`,
+  `echo "git config ${HP} /dev/null" > x.sh; sh x.sh`,
+  `echo ${HP} | xargs git config`,
+  `echo ${HP} | head -1 | xargs git config`,
+  `rg --pre ./run.sh ${HP} .git/config`,
+  `find .git -name config -fprint ${HP}`,
   `git config -- ${HP} /dev/null`,
   `git -c ${HP}=/dev/null commit -m x`,
   `git -c ${HP}=/dev/null config --get user.name`,
