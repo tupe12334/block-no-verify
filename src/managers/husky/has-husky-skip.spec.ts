@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { checkCommand } from '../../check-command.js'
 import { hasHuskySkip } from './has-husky-skip.js'
 
 describe('hasHuskySkip', () => {
@@ -64,6 +65,16 @@ describe('hasHuskySkip', () => {
 
     it('should not detect empty input', () => {
       expect(hasHuskySkip('')).toBe(false)
+    })
+
+    it('should detect a quoted HUSKY_SKIP_HOOKS value', () => {
+      expect(hasHuskySkip('HUSKY_SKIP_HOOKS="1" git commit -m x')).toBe(true)
+    })
+
+    it('should block HUSKY_SKIP_HOOKS through checkCommand', () => {
+      expect(checkCommand('HUSKY_SKIP_HOOKS=1 git commit -m x').blocked).toBe(
+        true
+      )
     })
 
     it('should not detect an empty or longer HUSKY_SKIP_HOOKS name', () => {
