@@ -1,25 +1,18 @@
 import type { GitCommand } from './git-command.js'
 import { expandSimpleVariableRefs } from './expand-simple-variable-refs.js'
 import { findSubCommand } from './find-git-subcommand.js'
+import { findUnquotedGitCommand } from './find-unquoted-git-command.js'
+import { InputTooLongError } from './input-too-long-error.js'
+import { isInComment } from './is-in-comment.js'
+import { MAX_INPUT_LENGTH } from './max-input-length.js'
 
 const VALID_BEFORE_GIT = ' \t\n\r;&|$`(<{!"\']/.~\\'
 
 /**
- * Returns true when the character at `idx` in `input` is inside a shell comment.
- * @param input - The full command string.
- * @param idx - Index of the character to test.
- * @returns True when the position is inside a `#` comment.
+ * Most text, in characters, the sub-command searches of one
+ * {@link detectGitCommand} call may parse.
  */
-function isInComment(input: string, idx: number): boolean {
-  const lineStart = input.lastIndexOf('\n', idx - 1) + 1
-  const before = input.slice(lineStart, idx)
-  for (let i = 0; i < before.length; i++) {
-    if (before.charAt(i) !== '#') continue
-    const prev = i > 0 ? before.charAt(i - 1) : ''
-    if (prev !== '$' && prev !== '\\') return true
-  }
-  return false
-}
+const MAX_PARSE_WORK = MAX_INPUT_LENGTH * 20
 
 /**
  * Finds the next `git` (or `git.exe`) token in `input` starting at `start`.
@@ -57,24 +50,41 @@ function findGit(
  * defeat detection. The sub-command is then located via
  * {@link findSubCommand}, which also tolerates a sub-command split up by
  * shell quoting (e.g. `git pu"sh"`), on top of the plain whole-word/quoted
- * cases the raw-text scan already handles.
+ * cases the raw-text scan already handles. When that scan finds nothing, the
+ * shell-unquoted words are compared too (see {@link findUnquotedGitCommand}),
+ * so a git name split by quoting or escaping (e.g. `g''it`) is detected.
+ *
+ * Each `git` token can parse the rest of its statement, so many `git` words
+ * in one statement parse it many times. Past {@link MAX_PARSE_WORK}
+ * characters parsed, the input is not checked.
  * @param input - The command string to scan for a git sub-command.
  * @returns The detected git sub-command, or null when none is found.
+ * @throws {InputTooLongError} When the input is too large to check in
+ *   bounded time: a variable expansion grows past {@link MAX_INPUT_LENGTH}, or
+ *   the searches would parse more than {@link MAX_PARSE_WORK} characters.
+ *   `checkCommand` blocks such input.
  */
 export function detectGitCommand(input: string): GitCommand | null {
   const expanded = expandSimpleVariableRefs(input)
+  let parsed = 0
+  const chargeParse = (length: number): void => {
+    parsed += length
+    if (parsed > MAX_PARSE_WORK) throw new InputTooLongError()
+  }
   let start = 0
   while (start < expanded.length) {
     const git = findGit(expanded, start)
-    if (!git) return null
+    if (!git) break
     if (isInComment(expanded, git.idx)) {
       start = git.idx + git.len
       continue
     }
     const searchStart = git.idx + git.len
-    const cmd = findSubCommand(expanded, searchStart)
+    const cmd = findSubCommand(expanded, searchStart, chargeParse)
     if (cmd) return cmd
     start = searchStart
   }
-  return null
+  // The raw scan cannot see a git name that quoting or escaping splits
+  // (e.g. `g''it`), so fall back to the shell-unquoted words.
+  return findUnquotedGitCommand(input)
 }

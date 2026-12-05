@@ -1,5 +1,180 @@
 # Changelog
 
+## 1.4.7
+
+### Patch Changes
+
+- 2c49d6c: Stop failing closed with "Bad substitution" on valid pattern-removal expansions whose pattern holds a space, an operator or double quotes, such as `${r% *}` or `"${r%"x y"}"`. bash never prints or runs that pattern, so it is dropped before the command is parsed. An expansion in single quotes or after a backslash, and a pattern holding a single quote, `$`, a backtick, `{` or a newline, keep their form and are checked as before.
+
+## 1.4.6
+
+### Patch Changes
+
+- ef32442: Stop blocking a long one-line commit message or PR body because it has many `git` words. Such a command is now checked with its quoted message text left out, so the rest of the command is still checked.
+- 2eb166f: Resolve escaped characters in simple variable values. A variable whose value has backslash escapes, or a bare value with characters such as `=`, is now expanded with the value the shell assigns, so a flag or `core.hooksPath` setting held in such a variable is detected. The command as written is still checked too, so nothing that was blocked before is allowed now.
+- 8a92cda: Scope value options to the subcommands that take them. The token after an option such as `-m`, `-c` or `--squash` is now skipped as a value only for a git subcommand where that option takes a value, so for example the token after `git rebase -m` (`--merge`) is checked. Nothing that was blocked before is allowed now.
+
+## 1.4.5
+
+### Patch Changes
+
+- 404bed8: Bound check time on very large commands. Commands with many variable assignments, many `git` commands, or many heredocs on one line are now checked in linear time instead of quadratic time. A command longer than 100,000 characters, or one whose checks would still do too much work (a variable expansion that grows past that length, or one statement with very many `git` words), is blocked with the "could not check this command" reason. A PR body of 65,536 characters stays allowed.
+
+## 1.4.4
+
+### Patch Changes
+
+- 264a5c7: Check the body of each command substitution that bash runs (`$(…)` or backticks, outside single quotes) as its own command, including one inside a double-quoted commit message or PR body value. Single-quoted and escaped text stays literal and allowed. Each nested command is checked once per call, and a command whose substitutions nest more than 50 levels deep (`$(…)` or backticks), or whose checks would scan too much text, is blocked.
+
+## 1.4.3
+
+### Patch Changes
+
+- 7f0ff79: Stop blocking `git commit` when a short bundle ends in a value option (`-am "--no-verify"`), and when a redirect target looks like a flag (`> --no-verify`).
+- b7729db: Also check a command with each `${x:-word}`, `${x-word}`, `${x:=word}`, `${x=word}`, `${x:+word}` and `${x+word}` expansion replaced by its word, so a git program name, sub-command or flag given as a parameter-expansion word is detected. The command as written is still checked first.
+- 79ab120: Stop false "could not parse" blocks when single-quoted or escaped text holds `${…:-$(…)}`, as in `printf '%s' '${x:-$(( 1 ))}'`. The message-masking rebuild joined words without their quotes, so a later parse read the literal text as an expansion and threw `Bad substitution`. In a rebuilt word that holds a `$`, each `\`, `$` and backtick is now backslash-escaped (for example `SKIP=lint\$x`). No quote is added, so the regex checks for `NAME=` and `core.hooksPath=` still match at the start of the word. An unquoted `${…:-$(…)}`, including one in a `bash -c` payload, still fails closed.
+
+## 1.4.2
+
+### Patch Changes
+
+- d8773c4: Block git commit bypasses hidden in backtick and process substitutions, comments, heredocs piped to a shell or interpreter, osascript, trap, and read here-strings.
+
+## 1.4.1
+
+### Patch Changes
+
+- 3d3a5ed: Harden `core.hooksPath` override detection. Every override that the previous release blocks is still blocked. The check now also blocks an override that reaches a git command the textual check missed: a function or alias that runs git, `xargs git`, a persistent setting (`export`, `set -o` options, `eval`) with a hook run possible, and an unexported `NAME=value` with a hook run possible. No override that the previous release blocks is allowed.
+- c169eb7: Keep checking text that a shell can run. A heredoc body fed to a shell (`bash <<EOF`, `sh -s <<EOF`) is checked, and so is a quoted-delimiter body whose line is not a plain `cat` (`cat <<\EOF | bash`, `tee s.sh <<\EOF`, `source /dev/stdin <<\EOF`). A quoted `cat` body is dropped as data only when the whole input is that plain read, with no substitution, pipe, list operator, grouping or other redirect. Unquoted bodies keep their `$(` and backtick lines. Single-quoted or escaped `$(` and backticks are neutralized only in a line that is one `echo`, `printf` or `cat` statement, so text that reaches `bash -c`, `eval`, `source` or a pipe is still checked. Several heredoc bodies opened on one line are read in order, and `<<<` is not a heredoc.
+- 0c3cd26: Keep checking `$(…)` and backtick substitutions in an `echo`/`printf`/`cat` statement that also uses ANSI-C quoting (`$'…'`). The quoting rewrite does not expand ANSI-C escapes, so `$'\''` (one literal quote character) looked like a quote mark, and a live substitution between two of them was treated as text. bash runs that substitution, so `echo $'\'' $(git commit … --no-verify) $'\''` committed past the hooks. Literal-substitution neutralization is now skipped whenever ANSI-C or locale quoting is present.
+- 0f9e95a: Require `shell-quote` 1.12.0 or later. Earlier versions split the `&>` and `&>>` redirects into a background `&` and a `>`, so a skip flag written after the redirect file (`git commit -m x &> out -n`) was read as part of a new statement without git and the command was allowed. bash passes those words to git, so the commit skipped its hooks. Installs that resolved `shell-quote` 1.9 to 1.11 were affected.
+
+## 1.4.0
+
+### Minor Changes
+
+- 8afafd7: Add a CommonJS entry point so `require('block-no-verify')` works on Node 18 and later, and fix the CLI crash on Node 18. The package now ships `dist/cjs` (built by a second `tsc` pass) and maps the `require` condition to it, while `import` and the `bin` stay ESM. The CLI loads `@polyhook/sdk` through `createRequire`, because the SDK's ESM entry cannot be parsed on Node 18. `engines.node` lowers to `>=18`, and CI now tests Node 18. This is a minor release because it adds a new consumer-facing entry point.
+
+### Patch Changes
+
+- 086a415: Fix false positives on `git commit` short-option bundles. A bundled token such as `-tn`, `-uno` or `-S` followed by a key id no longer reads its trailing `n` as the `-n` (`--no-verify`) flag, because `-t` (template), `-u` (untracked-files) and `-S` (gpg-sign) take their value from the rest of the token. `-t` and `--template` also skip their separate value token. Real bypasses such as `-n`, `-qn`, `-nq`, `-an` and `-n -m x` stay blocked.
+- 102805e: Detect a git name that shell quoting or escaping splits, such as `g''it commit --no-verify`, `g\it commit --no-verify`, and a `g\` line continuation before `it`. The raw-text scan could not see these, so `--no-verify` ran past a failing pre-commit hook. Detection now also compares the shell-unquoted words, reusing the existing `tokenizeCommand` helper, when the raw scan finds nothing.
+- 7946e0e: Strip heredoc bodies from the input before scanning for `--no-verify`, so a `-n`/`--no-verify`-looking flag written inside a heredoc's free-form text (e.g. an example `grep -n` in a doc block) is no longer mistaken for a real flag on a statement it has nothing to do with (#89).
+- 223e318: Fix a bypass where text piped into `xargs` ran a hook-skipping command undetected, so the commit went through a failing pre-commit hook (`echo 'git commit -q -m x --no-verify' | xargs -I{} bash -c '{}'`). xargs runs its command with the piped lines as arguments, but the scan only checked the shell's own operand, which was the replace string `{}`. The piped text is now combined with xargs' command the way xargs does it (in place of `-I{}`/`-i`/`--replace`, or appended), and that command is checked like a typed one. Options such as `-n`, `-0` and `-r` are read, and `echo a | xargs grep -n foo` stays allowed.
+
+## 1.3.18
+
+### Patch Changes
+
+- 27c6856: Fix a bypass where a hook-skipping flag inside a command substitution nested in double quotes went undetected, so the guarded git command ran with hooks skipped (#81). `shell-quote` returns a `$(...)` or backtick substitution written inside a quoted word as one opaque string token instead of descending into it, so neither the git token nor the flag matched (`echo "$(git commit --no-verify)"`, `echo "`git commit --no-verify`"`). The inner command of any such substitution is now extracted from the opaque token and scanned as its own statement, recursively for nested substitutions.
+
+## 1.3.17
+
+### Patch Changes
+
+- fde6ad6: README: list the indirect forms the hook catches (piped scripts, interpreter code, code fed on stdin, `pwsh -EncodedCommand`).
+
+## 1.3.16
+
+### Patch Changes
+
+- 3f1021a: Check string literals in code fed to `python`/`perl`/`ruby`/`node` on stdin through a pipe or here-string (#101).
+
+## 1.3.15
+
+### Patch Changes
+
+- 0a1d694: Decode `pwsh`/`powershell -EncodedCommand` (also `-e`, `-enc`, `-ec`) values and check the command they run (#101).
+- 8e59217: Check git commands inside Perl `q{}`/`qq{}`/`qx{}` and Ruby `%q()`/`%Q{}`/`%x()` quote operators, and inside `awk`/`gawk`/`mawk`/`nawk` programs (#101).
+
+## 1.3.14
+
+### Patch Changes
+
+- 97b86e4: Check string literals in interpreter code passed on the command line (#101): `python3 -c "import os; os.system('git commit --no-verify')"`, `perl -e`, `ruby -e` and `node -e` now block.
+
+  Code whose literals only name git and the flag separately (for example `print("git"); print("--no-verify")`) can be blocked too, because argv-list literals are also checked joined. Perl/Ruby `q{}`-style quoting and code fed on stdin are not covered yet.
+
+## 1.3.13
+
+### Patch Changes
+
+- 73e5b2f: Follow piped scripts through `time`, `nohup` and `doas`, and past wrapper option values such as `sudo -u root` and `timeout -s KILL 5` (#101).
+
+## 1.3.12
+
+### Patch Changes
+
+- f90c589: Follow scripts piped into a shell through wrappers and pass-through stages (#101): `| sudo sh`, `| env bash`, `| timeout 5 sh`, `|& sh`, `| tee x | sh`, `| cat | sh`, and `cat <<< '…' | sh`.
+
+## 1.3.11
+
+### Patch Changes
+
+- bc0b4b8: Block bypasses run through `su -c`, piped into a shell (`echo '…' | sh`, `printf '…' | bash`), or passed as a here-string (`sh <<< '…'`) (#101).
+
+## 1.3.10
+
+### Patch Changes
+
+- a202ffd: Check the command string of more shells and their long options (#101): `yash`, `posh`, `rc`, `nu`, `elvish`, `xonsh`, `pwsh` and `powershell`, plus `--command`, `--command=…`, `--commands` and `-Command`.
+
+## 1.3.9
+
+### Patch Changes
+
+- a6fb647: Check the `-c` operand of `ash`, `mksh`, `fish`, `csh` and `tcsh` too (#101), not only `sh`, `bash`, `zsh`, `dash` and `ksh`.
+
+## 1.3.8
+
+### Patch Changes
+
+- 417ff37: Update the npm description and keywords to match the bypasses the guard blocks.
+
+## 1.3.7
+
+### Patch Changes
+
+- 70a4321: Block hook bypasses run through `eval` or `env -S` (#101). `eval "git commit --no-verify -m x"` and `env -S "git commit --no-verify"` were allowed. The command line that `eval` builds from its arguments, and the value of `env -S` / `--split-string`, are now checked like typed commands.
+- 3a0eadb: README: list the alias and shell-string bypasses, letter-case-insensitive `core.hooksPath`, and that commands it cannot parse are blocked.
+
+## 1.3.6
+
+### Patch Changes
+
+- ee6dcc5: Block hook bypasses wrapped in a shell `-c` string (#101). `bash -c "git commit --no-verify -m x"` was allowed because the quoted operand was never checked as a command. The `-c` operand of `sh`, `bash`, `zsh`, `dash` and `ksh` (also in bundles such as `-lc` and `-ec`) is now checked like a typed command, including when nested or used inside a `!` git alias.
+
+## 1.3.5
+
+### Patch Changes
+
+- 342c96d: Block git aliases that carry a hook bypass (#91). `git -c alias.ci="commit --no-verify" ci` and `git config alias.ci "commit --no-verify"` were allowed because the alias name is not a guarded sub-command. Each alias defined in a command (via `-c alias.NAME=VALUE` or `git config alias.NAME VALUE`) is now checked as the command it runs: `git VALUE`, or the shell command for a `!` alias.
+
+  A persisted alias called with the short `-n` flag (`git ci -n`) is not blocked, because `-n` means something else for most git commands and the alias definition is not visible. `--no-verify` after a sub-command that is not a git built-in is blocked, since that sub-command may be an alias.
+
+  The built-in list comes from git 2.50, so on an older git an alias persisted under a newer built-in's name (for example `replay`) is not covered by that rule.
+
+## 1.3.4
+
+### Patch Changes
+
+- 6da9280: Block, instead of crashing, when a command cannot be parsed (#97). An unterminated `${` made the shell tokenizer throw, and the CLI exited 1, which agents treat as non-blocking, so `git commit --no-verify -m x $(echo ${)` ran past the hooks. The hook now blocks any command it cannot check.
+- 32012a4: Stop blocking commands whose commit or PR message only mentions an override (#93). The hooks-path and hook-manager env checks (`HUSKY`, `LEFTHOOK`, `SKIP`, `OVERCOMMIT_DISABLE`, `core.hooksPath`, …) now ignore the values of `-m`, `--message`, `--title`, `--body` and `--notes`. Shell payloads such as `bash -c "…"` and messages that contain a command substitution are still scanned. Also block `git "-c" "core.hooksPath=…"`, which the quoted `-c` let through before.
+
+## 1.3.3
+
+### Patch Changes
+
+- 77b1fb8: Block `core.hooksPath` overrides written in any letter case (#91). Git config keys are case-insensitive, so `git -c core.hookspath=/dev/null commit` skipped hooks while only the camel-case spelling was detected. All four hooks-path checks (`-c`, `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_PARAMETERS`, `git config`) now match case-insensitively.
+
+## 1.3.2
+
+### Patch Changes
+
+- d78226c: Fix two tokenizer disagreements with bash that let `--no-verify` bypass detection: an ANSI-C/locale quoted flag (`$'--no-verify'`) and a line continuation splitting the flag inside a double-quoted word (`"--no-ver\` + newline + `ify"`) (#78). The input is now normalized to the form `shell-quote` already tokenizes like bash before parsing, while leaving line continuations inside single-quoted text untouched.
+- a2f0177: Fix documentation issues found during validation. (#67)
+- e5c7186: Scope `--no-verify`/`-n` detection to the shell statement that invokes the guarded git command, so a `-n` belonging to a chained `echo`, `grep`, or `head` no longer blocks `git commit` (#70). Statement splitting works on `shell-quote` operator tokens, so separators inside quoted commit messages cannot hide a real bypass.
+
 ## 1.3.1
 
 ### Patch Changes
