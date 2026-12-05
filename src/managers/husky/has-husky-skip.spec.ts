@@ -65,5 +65,10 @@ describe('hasHuskySkip', () => {
     it('should not detect empty input', () => {
       expect(hasHuskySkip('')).toBe(false)
     })
+
+    it('should not detect an empty or longer HUSKY_SKIP_HOOKS name', () => {
+      expect(hasHuskySkip('HUSKY_SKIP_HOOKS= git commit -m x')).toBe(false)
+      expect(hasHuskySkip('MY_HUSKY_SKIP_HOOKS=1 git commit -m x')).toBe(false)
+    })
   })
 })
