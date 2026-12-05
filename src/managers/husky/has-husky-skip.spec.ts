@@ -27,6 +27,11 @@ describe('hasHuskySkip', () => {
       expect(hasHuskySkip('env HUSKY=0 git commit -m "test"')).toBe(true)
     })
 
+    it('should detect husky 4 HUSKY_SKIP_HOOKS', () => {
+      expect(hasHuskySkip('HUSKY_SKIP_HOOKS=1 git commit -m x')).toBe(true)
+      expect(hasHuskySkip('export HUSKY_SKIP_HOOKS=true; git push')).toBe(true)
+    })
+
     it('should detect in chained commands', () => {
       expect(hasHuskySkip('ls && HUSKY=0 git push origin main')).toBe(true)
     })

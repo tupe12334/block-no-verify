@@ -1,6 +1,7 @@
 /**
  * Checks if the input sets the `HUSKY=0` environment variable, which husky
- * uses to disable all git hooks for the command. This is a bypass equivalent
+ * uses to disable all git hooks for the command, or husky 4's
+ * `HUSKY_SKIP_HOOKS`. This is a bypass equivalent
  * to `--no-verify` for projects that use husky.
  *
  * Only the literal value `0` disables husky, so other values (e.g. `HUSKY=1`)
@@ -14,6 +15,10 @@
  */
 export function hasHuskySkip(input: string): boolean {
   // Match: HUSKY=0, HUSKY="0", HUSKY='0' at the start or after a separator,
-  // with the value followed by end-of-input or another separator.
-  return /(?:^|[\s;&|(])HUSKY=(?:"0"|'0'|0)(?=$|[\s;&|)])/.test(input)
+  // with the value followed by end-of-input or another separator. Husky 4
+  // skips every hook when HUSKY_SKIP_HOOKS has any value.
+  return (
+    /(?:^|[\s;&|(])HUSKY=(?:"0"|'0'|0)(?=$|[\s;&|)])/.test(input) ||
+    /(?:^|[\s;&|(])HUSKY_SKIP_HOOKS=\S/.test(input)
+  )
 }
