@@ -27,11 +27,13 @@ interface Statement {
 }
 
 /**
- * Returns true when a word names core.hooksPath.
+ * Returns true when a word names core.hooksPath, or may name it once the
+ * shell expands a brace or a glob in it (`core.hooks{Path,}`).
  * @param word - An argv word.
  * @returns True when the word holds the key.
  */
-const namesKey = (word: string): boolean => HOOKS_PATH.test(word)
+const namesKey = (word: string): boolean =>
+  HOOKS_PATH.test(word) || (/[{}*?[]/.test(word) && /hook/i.test(word))
 
 /**
  * Splits a token stream into statements at control operators. Redirections
@@ -97,9 +99,10 @@ function dropMessageValues(words: string[]): string[] {
 
 /**
  * Returns true when every statement that names the key reads it, or prints
- * or searches it with output that stays text: not written to a file, and
- * piped only into more text programs. Text kept in a file or a pipe could
- * reach a later write that does not name the key.
+ * or searches it, with output that stays text: not written to a file, and
+ * piped only into more text programs. Output kept in a file or a pipe could
+ * reach a later write that does not name the key, and a read such as
+ * `--name-only --get-regexp` prints key names.
  * @param statements - The statements, in order.
  * @returns True when no statement can carry the key into a write.
  */
@@ -110,8 +113,7 @@ function keyStaysText(statements: Statement[]): boolean {
     const keepsText: boolean =
       !statement.writesFile && (!statement.pipesOut || nextKeepsText)
     if (statement.words.some(namesKey)) {
-      if (kind === 'other') return false
-      if (kind === 'text' && !keepsText) return false
+      if (kind === 'other' || !keepsText) return false
     }
     nextKeepsText = kind === 'text' && keepsText
   }
