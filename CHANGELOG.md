@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.4.7
+
+### Patch Changes
+
+- 2c49d6c: Stop failing closed with "Bad substitution" on valid pattern-removal expansions whose pattern holds a space, an operator or double quotes, such as `${r% *}` or `"${r%"x y"}"`. bash never prints or runs that pattern, so it is dropped before the command is parsed. An expansion in single quotes or after a backslash, and a pattern holding a single quote, `$`, a backtick, `{` or a newline, keep their form and are checked as before.
+
+## 1.4.6
+
+### Patch Changes
+
+- ef32442: Stop blocking a long one-line commit message or PR body because it has many `git` words. Such a command is now checked with its quoted message text left out, so the rest of the command is still checked.
+- 2eb166f: Resolve escaped characters in simple variable values. A variable whose value has backslash escapes, or a bare value with characters such as `=`, is now expanded with the value the shell assigns, so a flag or `core.hooksPath` setting held in such a variable is detected. The command as written is still checked too, so nothing that was blocked before is allowed now.
+- 8a92cda: Scope value options to the subcommands that take them. The token after an option such as `-m`, `-c` or `--squash` is now skipped as a value only for a git subcommand where that option takes a value, so for example the token after `git rebase -m` (`--merge`) is checked. Nothing that was blocked before is allowed now.
+
+## 1.4.5
+
+### Patch Changes
+
+- 404bed8: Bound check time on very large commands. Commands with many variable assignments, many `git` commands, or many heredocs on one line are now checked in linear time instead of quadratic time. A command longer than 100,000 characters, or one whose checks would still do too much work (a variable expansion that grows past that length, or one statement with very many `git` words), is blocked with the "could not check this command" reason. A PR body of 65,536 characters stays allowed.
+
+## 1.4.4
+
+### Patch Changes
+
+- 264a5c7: Check the body of each command substitution that bash runs (`$(…)` or backticks, outside single quotes) as its own command, including one inside a double-quoted commit message or PR body value. Single-quoted and escaped text stays literal and allowed. Each nested command is checked once per call, and a command whose substitutions nest more than 50 levels deep (`$(…)` or backticks), or whose checks would scan too much text, is blocked.
+
+## 1.4.3
+
+### Patch Changes
+
+- 7f0ff79: Stop blocking `git commit` when a short bundle ends in a value option (`-am "--no-verify"`), and when a redirect target looks like a flag (`> --no-verify`).
+- b7729db: Also check a command with each `${x:-word}`, `${x-word}`, `${x:=word}`, `${x=word}`, `${x:+word}` and `${x+word}` expansion replaced by its word, so a git program name, sub-command or flag given as a parameter-expansion word is detected. The command as written is still checked first.
+- 79ab120: Stop false "could not parse" blocks when single-quoted or escaped text holds `${…:-$(…)}`, as in `printf '%s' '${x:-$(( 1 ))}'`. The message-masking rebuild joined words without their quotes, so a later parse read the literal text as an expansion and threw `Bad substitution`. In a rebuilt word that holds a `$`, each `\`, `$` and backtick is now backslash-escaped (for example `SKIP=lint\$x`). No quote is added, so the regex checks for `NAME=` and `core.hooksPath=` still match at the start of the word. An unquoted `${…:-$(…)}`, including one in a `bash -c` payload, still fails closed.
+
 ## 1.4.2
 
 ### Patch Changes

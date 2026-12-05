@@ -1,23 +1,11 @@
 import { canMaskMessageValues } from './can-mask-message-values.js'
+import { ENV_ASSIGNMENT } from './env-assignment.js'
+import { isMessageProgram } from './is-message-program.js'
+import { MESSAGE_OPTIONS } from './message-options.js'
 import { tokenizeCommand } from './tokenize-command.js'
 
 /** Placeholder that keeps a masked value's position in the rebuilt string. */
 const MASK = '_'
-
-/**
- * Options whose value is prose for a human reader: a commit or tag message,
- * or a PR/issue/release title or body (`gh … --title/--body/--notes`). Their
- * value is never executed, so override-looking text in it is not a bypass.
- * Other short forms (`-b`, `-t`, `-n`) are left out on purpose: other
- * programs (`sudo -n`, `ssh -t`) give them different meanings.
- */
-const MESSAGE_OPTIONS = new Set([
-  '-m',
-  '--message',
-  '--title',
-  '--body',
-  '--notes',
-])
 
 /**
  * Returns true when a value still runs code inside the outer command: a
@@ -52,23 +40,19 @@ function maskToken(token: string, previous: string | undefined): string {
 }
 
 /**
- * Returns true when the token names a program whose message options take
- * prose: `git` or `gh`, with an optional path prefix or `.exe` suffix. Other
- * programs can give `-m` another meaning, and GNU `parallel -m "…"` even runs
- * the next word through a shell, so their arguments are never masked.
- * @param token - The statement's program word.
- * @returns True when the program is git or gh.
+ * Escapes each `\`, `$` and backtick in a word that holds a `$`, and leaves
+ * the rest of the word as it is. The tokenizer already read that `$` as text
+ * (single-quoted or escaped text, or a `$(…)` in double quotes). Joined bare,
+ * the next parse of the rebuilt string would read it again as an expansion,
+ * and `${x:-$(…)}` would throw "Bad substitution" on text the shell never
+ * expands. No quote is added, so a `NAME=` or `core.hooksPath=` prefix stays
+ * at the start of the word, where the regex checks look for it.
+ * @param word - A token string, or its masked form.
+ * @returns The word, with `\`, `$` and backtick escaped when it holds a `$`.
  */
-function isMessageProgram(token: string): boolean {
-  const base = token
-    .slice(Math.max(token.lastIndexOf('/'), token.lastIndexOf('\\')) + 1)
-    .toLowerCase()
-    .replace(/\.exe$/, '')
-  return base === 'git' || base === 'gh'
+function keepLiteral(word: string): string {
+  return word.includes('$') ? word.replace(/[\\$`]/g, '\\$&') : word
 }
-
-/** Matches a leading `NAME=value` env assignment before a statement's program. */
-const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 
 /**
  * Rebuilds the input from its `shell-quote` tokens with message values
@@ -79,9 +63,10 @@ const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
  * whose program is `git` or `gh`. Every other quoted string, such as a
  * `bash -c "…"` payload or text piped into `sh`, stays visible, because the
  * shell may run it. A message that contains a command substitution is not
- * masked either. A masked value keeps its position. When the tokenizer's
- * statements might not match the shell's (see `canMaskMessageValues`), the
- * input is returned unchanged.
+ * masked either. A masked value keeps its position. A word with a literal `$`
+ * is escaped (see `keepLiteral`). When the tokenizer's statements
+ * might not match the shell's (see `canMaskMessageValues`), the input is
+ * returned unchanged.
  * @param input - The raw command string.
  * @returns The input with message values masked.
  */
@@ -104,7 +89,7 @@ export function maskMessageValues(input: string): string {
       if (isProgramWord) program = token
       const masks =
         !isProgramWord && program !== undefined && isMessageProgram(program)
-      words.push(masks ? maskToken(token, previous) : token)
+      words.push(keepLiteral(masks ? maskToken(token, previous) : token))
       previous = token
     } else if ('op' in token) {
       words.push(token.op === 'glob' ? token.pattern : token.op)
