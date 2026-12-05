@@ -83,9 +83,9 @@ describe('hasHooksPathOverride', () => {
       )
     })
 
-    it('should not detect --unset core.hooksPath', () => {
+    it('should detect --unset core.hooksPath', () => {
       expect(hasHooksPathOverride('git config --unset core.hooksPath')).toBe(
-        false
+        true
       )
     })
   })

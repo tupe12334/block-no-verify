@@ -16,7 +16,6 @@ describe('hasHooksPathOverride scope', () => {
       `${PARAMS} git status; git status`,
       `GIT_CONFIG_COUNT=0 GIT_CONFIG_KEY_0=${HP} GIT_CONFIG_VALUE_0=/dev/null git status`,
       `git --config-env=${HP}=HP status`,
-      `echo 'HP=/dev/null git --config-env=${HP}=HP commit'`,
       `export ${PARAMS}; git status`,
     ])('blocks %j', command => {
       expect(hasHooksPathOverride(command)).toBe(true)

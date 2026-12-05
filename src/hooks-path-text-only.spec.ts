@@ -1,0 +1,82 @@
+import { describe, it, expect } from 'vitest'
+import { checkCommand } from './check-command.js'
+
+// Built at run time, so the override never appears as literal text.
+const HP = 'core.' + 'hooksPath'
+
+const ALLOWED = [
+  `git config --get ${HP}`,
+  `git config ${HP}`,
+  'git config --list',
+  `git config --list | grep ${HP}`,
+  `git config --get-all ${HP}`,
+  `git config --show-origin --get-all ${HP}`,
+  `git config --global --get ${HP}`,
+  `git config get ${HP}`,
+  `git -C /tmp/repo config --get ${HP}`,
+  `git config --get ${HP}; ls`,
+  `git config --get ${HP} && ls .husky`,
+  `git config ${HP}; ls .husky`,
+  `cd /tmp/repo && git config ${HP}; grep -n x .githooks/pre-push | head -3`,
+  `git -C /tmp/repo config --get ${HP}; ls .git/hooks | grep -v sample`,
+  `ls; git config ${HP}; echo "hp=$?"`,
+  `grep -rn ${HP} .git/config`,
+  `grep -c "${HP}=" .git/config`,
+  `rg ${HP} src`,
+  `find . -name config -newer x; grep ${HP} .git/config`,
+  `echo "git config ${HP} /dev/null"`,
+  `printf '%s\\n' "${HP} /dev/null"`,
+  `cat .git/config | grep ${HP}`,
+  `git commit -m "docs: never run git config ${HP} /dev/null"`,
+  `cat <<'EOF'\ngit config ${HP} /dev/null\nEOF`,
+  // Text in an echo argument is not run (was blocked before 1.4.8).
+  `echo 'HP=/dev/null git --config-env=${HP}=HP commit'`,
+]
+
+const BLOCKED = [
+  `git config ${HP} /dev/null`,
+  `git config ${HP}=/dev/null`,
+  `git config --global ${HP} /tmp/x`,
+  `git config --local ${HP} /tmp/x`,
+  `git config --system ${HP} /tmp/x`,
+  `git config --unset ${HP}`,
+  `git config --unset-all ${HP}`,
+  `git config --global --unset ${HP}`,
+  `git config unset ${HP}`,
+  `git config set ${HP} /dev/null`,
+  `git config --add ${HP} /dev/null`,
+  `git config --replace-all ${HP} /dev/null`,
+  `git config ${HP} ""`,
+  `git config ${HP} ''`,
+  `cat <<'EOF' > x.sh\ngit config ${HP} /dev/null\nEOF\nsh x.sh`,
+  `git config -- ${HP} /dev/null`,
+  `git -c ${HP}=/dev/null commit -m x`,
+  `git -c ${HP}=/dev/null config --get user.name`,
+  `git config --get ${HP}; git config ${HP} /dev/null`,
+  `git config --get ${HP}\ngit config ${HP} /dev/null`,
+  `echo hi\ngit config ${HP} /dev/null`,
+  `echo "$(git config ${HP} /dev/null)"`,
+  `echo "\`git config ${HP} /dev/null\`"`,
+  `bash -c "git config ${HP} /dev/null"`,
+  `eval "git config ${HP} /dev/null"`,
+  `K=${HP}; git config $K /dev/null`,
+  `find . -exec git config ${HP} /dev/null \\;`,
+  `bash <<'EOF'\ngit config ${HP} /dev/null\nEOF`,
+  'HUSKY=0 git commit -m x',
+  'git commit --no-verify -m x',
+  'git commit -n -m x',
+  'git push --no-verify',
+  'git merge --no-verify topic',
+]
+
+describe('core.hooksPath reads and text mentions', () => {
+  it.each(ALLOWED)('allows %j', command => {
+    expect(checkCommand(command).blocked).toBe(false)
+  })
+})
+
+describe('real hook bypasses', () => {
+  it.each(BLOCKED)('blocks %j', command => {
+    expect(checkCommand(command).blocked).toBe(true)
+  })
+})

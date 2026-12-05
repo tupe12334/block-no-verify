@@ -1,6 +1,7 @@
 import { allowedHookFolderSettings } from './allowed-hook-folder-settings.js'
 import { hasEnvOverrideThatRuns } from './hooks-path-env-scope.js'
 import { isHookFolderTracked } from './hook-folder-tracked.js'
+import { namesHooksPathAsTextOnly } from './hooks-path-text-only.js'
 
 /**
  * Returns true when every core.hooksPath setting in the command only enables a
@@ -32,13 +33,18 @@ function onlyEnablesRepoHooks(input: string): boolean {
  * `CORE.HOOKSPATH` redirect hooks the same way (#91). The env forms
  * (GIT_CONFIG_*) and `--global`, `--system`, `--file` and `--worktree` are
  * always blocked.
- * @param input - The command string to scan.
+ * @param input - The command string to scan, with message values masked.
+ * @param rawInput - The command as written, with its quotes, for the
+ *   tokenized read check. When absent, `input` is used.
  * @returns True when a core.hooksPath override is detected.
  * @throws {InputTooLongError} When the input is too large to check in
  *   bounded time: a variable expansion grows past `MAX_INPUT_LENGTH`, or one
  *   statement has very many `git` words. `checkCommand` blocks such input.
  */
-export function hasHooksPathOverride(input: string): boolean {
+export function hasHooksPathOverride(
+  input: string,
+  rawInput?: string
+): boolean {
   // Match: GIT_CONFIG_COUNT=N ... GIT_CONFIG_KEY_i=core.hooksPath
   // Git reads config from numbered env var sets: COUNT, KEY_0..N-1, VALUE_0..N-1.
   if (
@@ -61,17 +67,20 @@ export function hasHooksPathOverride(input: string): boolean {
   // Handles: -c core.hooksPath=/dev/null, -c "core.hooksPath=", -c 'core.hooksPath=/tmp'
   // Words between `-c` and the key are allowed: a redirection there
   // (`git -c > f core.hooksPath=…`) does not stop git reading the key.
-  // Match: git config [--local] core.hooksPath <value>
-  // This persistently rewrites the repo hooks path rather than overriding it
-  // for a single invocation, so it is blocked even when a value is set with a
-  // space instead of `=`. A bare read (no value, e.g. `git config
-  // core.hooksPath` or `--get`/`--unset`) is intentionally not matched since it
-  // does not redirect hooks. `--global`, `--system` and `--file` are blocked.
+  // Match: git config ... core.hooksPath, which may persistently rewrite the
+  // repo hooks path (a value, `--unset`, `--add`, `set`, `unset`, ...). Any
+  // such text is a candidate. The tokenized check below then allows it when
+  // every statement that names the key only reads it (`--get`, `--list`, a
+  // bare key) or prints or searches it (`echo`, `grep`, ...). `--global`,
+  // `--system` and `--file` writes are blocked.
   const setsHooksPath =
     /-c\s[^;&|()]*?["']?core\.hookspath["']?\s*=/i.test(input) ||
-    (/\bconfig\b/.test(input) &&
-      /core\.hookspath["']?\s*[= ]\s*\S/i.test(input))
-  if (setsHooksPath && !onlyEnablesRepoHooks(input)) {
+    (/\bconfig\b/.test(input) && /core\.hookspath/i.test(input))
+  if (
+    setsHooksPath &&
+    !namesHooksPathAsTextOnly(rawInput === undefined ? input : rawInput) &&
+    !onlyEnablesRepoHooks(input)
+  ) {
     return true
   }
 
