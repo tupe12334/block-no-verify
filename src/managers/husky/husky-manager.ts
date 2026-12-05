@@ -2,8 +2,8 @@ import type { Manager } from '../manager.js'
 import { hasHuskySkip } from './has-husky-skip.js'
 
 /**
- * Guards against husky's `HUSKY=0` environment override, which disables all
- * husky git hooks for the command.
+ * Guards against husky's `HUSKY=0` environment override and husky 4's
+ * `HUSKY_SKIP_HOOKS`, which disable all husky git hooks for the command.
  */
 export const huskyManager: Manager = {
   name: 'husky',
