@@ -49,7 +49,7 @@ function readStatements(tokens: ParseToken[]): Statement[] | undefined {
     if (typeof token === 'string') {
       if (redirect === undefined) current.words.push(token)
       else {
-        const toFd = redirect === '>&' && /^\d+$/.test(token)
+        const toFd = redirect === '>&' && /^[12]$/.test(token)
         if (redirect.includes('>') && token !== '/dev/null' && !toFd) {
           current.writesFile = true
         }
