@@ -239,6 +239,27 @@ describe('checkCommand', () => {
     })
   })
 
+  describe('issue #89: -n in another pipeline segment must not block the commit', () => {
+    it('allows a preceding bash -n before an unrelated git commit', () => {
+      const result = checkCommand(
+        'bash -n run.sh && git add x && git commit -q -m "msg"'
+      )
+      expect(result.blocked).toBe(false)
+    })
+
+    it('allows a trailing sort -n after the commit in the same pipeline', () => {
+      const result = checkCommand('git commit -q -m "m"; ls | sort -n')
+      expect(result.blocked).toBe(false)
+    })
+
+    it('allows a heredoc grep -n line ahead of the commit statement', () => {
+      const result = checkCommand(
+        'cat <<EOF\ngrep -n foo\nEOF\ngit commit -q -m "docs"'
+      )
+      expect(result.blocked).toBe(false)
+    })
+  })
+
   describe('issue #56: bypass detection gaps', () => {
     describe('group A: sub-command detection evasion via quotes/variables', () => {
       it('should block git "push" --no-verify (quoted sub-command)', () => {
@@ -342,6 +363,37 @@ describe('checkCommand', () => {
         const result = checkCommand('HUSKY=1 git commit -m x')
         expect(result.blocked).toBe(false)
       })
+    })
+  })
+
+  describe('command substitution nested inside double quotes (issue #81)', () => {
+    it('should block --no-verify inside a $(...) substitution in double quotes', () => {
+      const result = checkCommand('echo "$(git commit --no-verify)"')
+      expect(result.blocked).toBe(true)
+    })
+
+    it('should block --no-verify inside a backtick substitution in double quotes', () => {
+      const result = checkCommand('echo "`git commit --no-verify`"')
+      expect(result.blocked).toBe(true)
+    })
+
+    it('should block -n inside a $(...) substitution in double quotes', () => {
+      const result = checkCommand('echo "$(git commit -n -m x)"')
+      expect(result.blocked).toBe(true)
+    })
+
+    it('should block a substitution used as an assignment value', () => {
+      const result = checkCommand('OUT="$(git commit --no-verify)"')
+      expect(result.blocked).toBe(true)
+    })
+  })
+
+  describe('text piped into xargs with a -- before the flag', () => {
+    it('blocks a -n that xargs appends after a printf --', () => {
+      expect(
+        checkCommand('printf -- -n | xargs git commit -m x --allow-empty')
+          .blocked
+      ).toBe(true)
     })
   })
 })
