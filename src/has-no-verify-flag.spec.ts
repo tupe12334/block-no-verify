@@ -215,13 +215,167 @@ describe('hasNoVerifyFlag', () => {
       expect(hasNoVerifyFlag('   \n\t ', 'commit')).toBe(false)
     })
 
-    it('does not crash or misbehave on shell operator tokens like ; or && (out of scope per #56)', () => {
+    it('does not crash or misbehave on shell operator tokens like ; or &&', () => {
       expect(
         hasNoVerifyFlag('git commit -m "test" && git push --no-verify', 'push')
       ).toBe(true)
       expect(hasNoVerifyFlag('git commit -m "test"; echo done', 'commit')).toBe(
         false
       )
+    })
+  })
+
+  describe('ANSI-C quoting and line continuations (issue #78)', () => {
+    it('detects --no-verify given as an ANSI-C quoted string', () => {
+      expect(
+        hasNoVerifyFlag("git commit -m 'x' $'--no-verify'", 'commit')
+      ).toBe(true)
+    })
+
+    it('detects the -n shorthand given as an ANSI-C quoted string', () => {
+      expect(hasNoVerifyFlag("git commit -m 'x' $'-n'", 'commit')).toBe(true)
+    })
+
+    it('detects --no-verify split by a line continuation inside a double-quoted word', () => {
+      expect(
+        hasNoVerifyFlag('git commit -m "x" "--no-ver\\\nify"', 'commit')
+      ).toBe(true)
+    })
+
+    it('keeps a line continuation inside a single-quoted word literal', () => {
+      expect(
+        hasNoVerifyFlag('git commit -m "x" \'--no-ver\\\nify\'', 'commit')
+      ).toBe(false)
+    })
+
+    it('does not treat a message value split by a line continuation as a flag', () => {
+      expect(hasNoVerifyFlag('git commit -m \\\n"--no-verify"', 'commit')).toBe(
+        false
+      )
+    })
+
+    it("leaves a literal $' inside an unrelated double-quoted value alone", () => {
+      expect(hasNoVerifyFlag('git commit -m "costs $\'5"', 'commit')).toBe(
+        false
+      )
+    })
+  })
+
+  describe('statement-scoped flags for a chained command (issue #70)', () => {
+    it('does not mistake echo -n after ; for git commit -n', () => {
+      expect(
+        hasNoVerifyFlag('git commit -m "test"; echo -n "done: "', 'commit')
+      ).toBe(false)
+    })
+
+    it('does not mistake grep -n after && for git commit -n', () => {
+      expect(
+        hasNoVerifyFlag(
+          'git commit -m "test" && git log | grep -n TODO',
+          'commit'
+        )
+      ).toBe(false)
+    })
+
+    it('still detects a bypass on a different guarded command in a later statement', () => {
+      expect(
+        hasNoVerifyFlag(
+          'git commit -m "test" && git push --no-verify',
+          'commit'
+        )
+      ).toBe(true)
+    })
+
+    it('scopes -n to the statement whose sub-command treats it as --no-verify', () => {
+      // push -n is --dry-run, not a bypass, even when chained after a commit.
+      expect(
+        hasNoVerifyFlag('git commit -m "test"; git push -n', 'commit')
+      ).toBe(false)
+    })
+
+    it('still detects a real --no-verify bypass in a later statement', () => {
+      expect(
+        hasNoVerifyFlag(
+          'git commit -m "test"; git commit --no-verify',
+          'commit'
+        )
+      ).toBe(true)
+    })
+
+    it('does not mistake a -n operand of a redirection for git commit -n', () => {
+      expect(
+        hasNoVerifyFlag('git commit -m "test" > log.txt; echo -n x', 'commit')
+      ).toBe(false)
+    })
+
+    it('a statement separator inside a quoted message cannot split the flag away', () => {
+      expect(
+        hasNoVerifyFlag('git commit -m "fix; cleanup" --no-verify', 'commit')
+      ).toBe(true)
+      expect(hasNoVerifyFlag('git commit -m "a|b" -n', 'commit')).toBe(true)
+      expect(
+        hasNoVerifyFlag('git commit -m "one && two" --no-verify', 'commit')
+      ).toBe(true)
+    })
+
+    it('a newline inside a quoted message cannot split the flag away', () => {
+      expect(
+        hasNoVerifyFlag('git commit -m "one\ntwo" --no-verify', 'commit')
+      ).toBe(true)
+    })
+
+    it('scopes to the statement even when git is invoked via a path', () => {
+      expect(
+        hasNoVerifyFlag('/usr/bin/git commit -m "test"; echo -n x', 'commit')
+      ).toBe(false)
+      expect(
+        hasNoVerifyFlag('/usr/bin/git commit -n -m "test"', 'commit')
+      ).toBe(true)
+    })
+  })
+
+  describe('command substitution nested inside double quotes (issue #81)', () => {
+    // `shell-quote` returns a command substitution written inside a quoted
+    // word as one opaque string token instead of descending into it, so
+    // neither the git token nor the flag matched and the guarded command ran
+    // with hooks skipped.
+    it('detects --no-verify inside a $(...) substitution nested in double quotes', () => {
+      expect(
+        hasNoVerifyFlag('echo "$(git commit --no-verify)"', 'commit')
+      ).toBe(true)
+    })
+
+    it('detects --no-verify inside a backtick substitution nested in double quotes', () => {
+      expect(hasNoVerifyFlag('echo "`git commit --no-verify`"', 'commit')).toBe(
+        true
+      )
+    })
+
+    it('detects -n inside a $(...) substitution nested in double quotes', () => {
+      expect(hasNoVerifyFlag('echo "$(git commit -n -m x)"', 'commit')).toBe(
+        true
+      )
+    })
+
+    it('detects a bypass in a substitution used as an assignment value', () => {
+      expect(hasNoVerifyFlag('OUT="$(git commit --no-verify)"', 'commit')).toBe(
+        true
+      )
+    })
+
+    it('detects a bypass on a different guarded command than the one passed in', () => {
+      expect(
+        hasNoVerifyFlag('echo "$(git push --no-verify origin main)"', 'commit')
+      ).toBe(true)
+    })
+
+    it('allows a legitimate substitution with no guarded sub-command inside it', () => {
+      expect(
+        hasNoVerifyFlag(
+          'git commit -m "on $(git rev-parse --abbrev-ref HEAD)"',
+          'commit'
+        )
+      ).toBe(false)
     })
   })
 })
