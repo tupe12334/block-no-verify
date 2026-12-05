@@ -50,17 +50,21 @@ function readStatements(tokens: ParseToken[]): Statement[] | undefined {
   const statements = [current]
   let redirect: string | undefined
   for (const token of tokens) {
-    if (typeof token === 'string') {
-      if (redirect === undefined) current.words.push(token)
+    // A glob is a word too, also as a redirection target.
+    const isGlob =
+      typeof token !== 'string' && 'op' in token && token.op === 'glob'
+    const word =
+      typeof token === 'string' ? token : isGlob ? token.pattern : undefined
+    if (word !== undefined) {
+      if (redirect === undefined) current.words.push(word)
       else {
-        const toFd = redirect === '>&' && /^[12]$/.test(token)
-        if (redirect.includes('>') && token !== '/dev/null' && !toFd) {
+        const toFd = redirect === '>&' && /^[12]$/.test(word)
+        if (redirect.includes('>') && word !== '/dev/null' && !toFd) {
           current.writesFile = true
         }
         redirect = undefined
       }
-    } else if (!('op' in token)) return undefined
-    else if (token.op === 'glob') current.words.push(token.pattern)
+    } else if (typeof token === 'string' || !('op' in token)) return undefined
     else if (CONTROL_OPERATORS.has(token.op)) {
       current.pipesOut = token.op === '|' || token.op === '|&'
       current = { words: [], writesFile: false, pipesOut: false }
