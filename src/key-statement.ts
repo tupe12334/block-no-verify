@@ -1,4 +1,4 @@
-// cspell:ignore fgrep egrep execdir okdir urlmatch fprint fprintf
+// cspell:ignore fgrep egrep execdir okdir urlmatch fprint fprintf esac
 import { ENV_ASSIGNMENT } from './env-assignment.js'
 
 /** Git global options that take the next word and change no hook setting. */
@@ -22,6 +22,10 @@ const READ_FLAGS = new Set(
 /** Read flags that only the `get` sub-command takes. */
 const GET_FLAGS = new Set(['--all', '--regexp'])
 
+/** Shell reserved words that open, join or close a compound command. */
+const RESERVED =
+  /^(?:[{}!]|if|then|elif|else|fi|for|while|until|do|done|case|esac|select|function)$/
+
 /** `git config` read flags that take the next word as their value. */
 const READ_FLAGS_WITH_VALUE = new Set(['--file', '-f', '--blob', '--type'])
 
@@ -36,6 +40,9 @@ const RUNS_OR_WRITES = new Set(
     ' '
   )
 )
+
+/** What a statement does with its words. */
+type Kind = 'read' | 'text' | 'compound' | 'other'
 
 /** The program of a statement and its arguments. */
 interface Program {
@@ -155,13 +162,16 @@ function isConfigRead(args: string[]): boolean {
 /**
  * Returns what a statement does with its words: `read` for a plain
  * `git config` call that only reads, `text` for a program that only prints or
- * searches them, `other` for anything else.
+ * searches them, `compound` for a reserved word such as `{` or `if`, whose
+ * redirection or pipe applies to statements before it, `other` for anything
+ * else.
  * @param words - The statement's argv words, without redirections.
  * @returns The statement's kind.
  */
-export function keyStatementKind(words: string[]): 'read' | 'text' | 'other' {
+export function keyStatementKind(words: string[]): Kind {
   const program = programOf(words)
   if (program === undefined) return 'other'
+  if (RESERVED.test(program.name)) return 'compound'
   if (isText(program)) return 'text'
   const args = configArgs(program)
   return args !== undefined && isConfigRead(args) ? 'read' : 'other'

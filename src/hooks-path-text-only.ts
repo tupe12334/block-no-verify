@@ -114,6 +114,7 @@ function keyStaysText(statements: Statement[]): boolean {
   let nextKeepsText = true
   for (const statement of [...statements].reverse()) {
     const kind = keyStatementKind(statement.words)
+    if (kind === 'compound') return false
     const keepsText: boolean =
       !statement.writesFile && (!statement.pipesOut || nextKeepsText)
     if (statement.words.some(namesKey)) {

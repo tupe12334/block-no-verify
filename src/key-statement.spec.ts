@@ -56,6 +56,7 @@ describe('keyStatementKind', () => {
     ['git', 'config', '--get', HP, 'a', 'b'],
     ['git', 'config', '--list', HP],
     ['git', 'config', '--all', HP],
+    ['echo', 'x', '|', 'git'],
     ['git', '-C/tmp/repo', 'config', '--get', HP],
     ['git', '-c', `${HP}=/dev/null`, 'config', '--get', 'user.name'],
     ['git', `--config-env=${HP}=X`, 'config', HP],
