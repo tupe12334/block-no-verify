@@ -36,7 +36,9 @@ const namesKey = (word: string): boolean => HOOKS_PATH.test(word)
 /**
  * Splits a token stream into statements at control operators. Redirections
  * are dropped from the words. An output redirection to a file other than
- * `/dev/null`, or to a descriptor other than a number, marks the statement.
+ * `/dev/null`, or to a descriptor other than 1 or 2, marks the statement. A
+ * number before the operator stays a word: the tokenizer gives `2>x` and
+ * `2 >x` the same tokens, and in the second the number is an argument.
  * @param tokens - The parsed token stream.
  * @returns The statements, in order, or undefined when an operator such as a
  *   subshell or a process substitution can run words this model misses.
@@ -62,9 +64,6 @@ function readStatements(tokens: ParseToken[]): Statement[] | undefined {
       current = { words: [], writesFile: false, pipesOut: false }
       statements.push(current)
     } else if (REDIRECTS.has(token.op)) {
-      // A descriptor number before the operator is not an argument.
-      const last = current.words.at(-1)
-      if (last !== undefined && /^\d+$/.test(last)) current.words.pop()
       redirect = token.op
     } else {
       return undefined
