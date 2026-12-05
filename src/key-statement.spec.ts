@@ -20,6 +20,8 @@ describe('keyStatementKind', () => {
     ['git', 'config', '--list'],
     ['git', '-C', '/tmp/repo', 'config', HP],
     ['/usr/bin/git', '--no-pager', 'config', HP],
+    ['git', '--git-dir=.git', '--work-tree=.', 'config', HP],
+    ['git', '-C/tmp/repo', 'config', '--get', HP],
     ['LC_ALL=C', 'git', 'config', HP],
   ])('reads: %j', (...words) => {
     expect(keyStatementKind(words)).toBe('read')

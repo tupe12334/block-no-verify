@@ -111,6 +111,7 @@ function configArgs({ name, args }: Program): string[] | undefined {
     if (skipNext) skipNext = false
     else if (SAFE_GLOBAL_WITH_VALUE.has(word)) skipNext = true
     else if (word === 'config') return args.slice(offset + 1)
+    else if (/^(?:--git-dir=|--work-tree=|-C.)/.test(word)) continue
     else if (word !== '--no-pager' && word !== '-P') return undefined
   }
   return undefined
