@@ -92,6 +92,8 @@ const BLOCKED = [
   `git config --name-only --get-regexp ${HP} > k; git config "$(cat k)" x`,
   `echo ${HP}; git config core.hooks{Path,} /dev/null`,
   `git config ${HP}; git config core.hooks?ath /dev/null`,
+  `git config --get "$(git config --name-only --get-regexp ${HP} | xargs git config)"`,
+  `git config --get "$(git config --name-only --get-regexp ${HP} > k)"; git config "$(cat k)" x`,
   `git config -- ${HP} /dev/null`,
   `git -c ${HP}=/dev/null commit -m x`,
   `git -c ${HP}=/dev/null config --get user.name`,

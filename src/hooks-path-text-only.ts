@@ -124,8 +124,8 @@ function keyStaysText(statements: Statement[]): boolean {
  * Returns true when every statement that names core.hooksPath only reads it
  * (`git config --get`, `--list`, a bare key) or prints or searches it
  * (`echo`, `printf`, `cat`, `grep`, `rg`, `find`, `head`, `tail`, `wc`) with
- * output that stays text. A statement in a command substitution may only read
- * it. Commit message and PR body values are left out. Input with a heredoc,
+ * output that stays text. A command substitution may not name the key.
+ * Commit message and PR body values are left out. Input with a heredoc,
  * a comment, an alias or an unquoted newline (see `canMaskMessageValues`),
  * input the tokenizer cannot parse, and input where no statement names the
  * key all make this false.
@@ -144,12 +144,12 @@ export function namesHooksPathAsTextOnly(input: string): boolean {
     return false
   }
   if (statements === undefined) return false
-  const named = statements.some(statement => statement.words.some(namesKey))
-  if (!named && !nested.some(words => words.some(namesKey))) return false
-  const nestedWrites = nested.some(
-    words => words.some(namesKey) && keyStatementKind(words) !== 'read'
-  )
-  if (nestedWrites) return false
+  // Output of a command substitution is not traced, so the key may not be
+  // named in one at all.
+  if (nested.some(words => words.some(namesKey))) return false
+  if (!statements.some(statement => statement.words.some(namesKey))) {
+    return false
+  }
   return keyStaysText(
     statements.map(statement => ({
       ...statement,
