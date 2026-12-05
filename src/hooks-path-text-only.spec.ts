@@ -28,7 +28,7 @@ const ALLOWED = [
   `printf '%s\\n' "${HP} /dev/null"`,
   `cat .git/config | grep ${HP}`,
   `git commit -m "docs: never run git config ${HP} /dev/null"`,
-  `cat <<'EOF'\ngit config ${HP} /dev/null\nEOF`,
+  `git config ${HP}\nls`,
   // Text in an echo argument is not run (was blocked before 1.4.8).
   `echo 'HP=/dev/null git --config-env=${HP}=HP commit'`,
 ]
@@ -49,6 +49,14 @@ const BLOCKED = [
   `git config ${HP} ""`,
   `git config ${HP} ''`,
   `cat <<'EOF' > x.sh\ngit config ${HP} /dev/null\nEOF\nsh x.sh`,
+  `cat > x.sh <<EOF\ngit config ${HP} /dev/null\nEOF\nsh x.sh`,
+  `source /dev/stdin <<EOF\ngit config ${HP} /dev/null\nEOF`,
+  `. /dev/stdin <<EOF\ngit config ${HP} /dev/null\nEOF`,
+  // A heredoc body is dropped before the check, so it stays blocked.
+  `cat <<'EOF'\ngit config ${HP} /dev/null\nEOF`,
+  `echo x\n$G config ${HP} /dev/null`,
+  `git config --unset ${HP}\nls`,
+  `ls\ngit config unset ${HP}`,
   `git config -- ${HP} /dev/null`,
   `git -c ${HP}=/dev/null commit -m x`,
   `git -c ${HP}=/dev/null config --get user.name`,

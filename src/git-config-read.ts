@@ -1,4 +1,5 @@
 // cspell:ignore urlmatch
+import { ENV_ASSIGNMENT } from './env-assignment.js'
 /** Git global options that take the next word and change no hook setting. */
 const SAFE_GLOBAL_WITH_VALUE = new Set(['-C', '--git-dir', '--work-tree'])
 
@@ -32,9 +33,6 @@ const READ_FLAGS = new Set([
 /** `git config` read flags that take the next word as their value. */
 const READ_FLAGS_WITH_VALUE = new Set(['--file', '-f', '--blob', '--type'])
 
-/** A leading `NAME=value` or `NAME+=value` word. */
-const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/
-
 /**
  * Returns the base name of a program word, without a path or `.exe`.
  * @param word - A program word.
@@ -55,7 +53,7 @@ function baseName(word: string): string {
  * @returns The `config` arguments, or undefined for any other statement.
  */
 function configArgs(words: string[]): string[] | undefined {
-  const head = words.findIndex(word => !ASSIGNMENT.test(word))
+  const head = words.findIndex(word => !ENV_ASSIGNMENT.test(word))
   if (head === -1) return undefined
   const [program, ...rest] = words.slice(head)
   if (baseName(program) !== 'git') return undefined

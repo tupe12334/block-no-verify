@@ -1,4 +1,5 @@
 import { allowedHookFolderSettings } from './allowed-hook-folder-settings.js'
+import { canMaskMessageValues } from './can-mask-message-values.js'
 import { hasEnvOverrideThatRuns } from './hooks-path-env-scope.js'
 import { isHookFolderTracked } from './hook-folder-tracked.js'
 import { namesHooksPathAsTextOnly } from './hooks-path-text-only.js'
@@ -68,19 +69,25 @@ export function hasHooksPathOverride(
   // Words between `-c` and the key are allowed: a redirection there
   // (`git -c > f core.hooksPath=…`) does not stop git reading the key.
   // Match: git config ... core.hooksPath, which may persistently rewrite the
-  // repo hooks path (a value, `--unset`, `--add`, `set`, `unset`, ...). Any
-  // such text is a candidate. The tokenized check below then allows it when
-  // every statement that names the key only reads it (`--get`, `--list`, a
-  // bare key) or prints or searches it (`echo`, `grep`, ...). `--global`,
-  // `--system` and `--file` writes are blocked.
-  const setsHooksPath =
-    /-c\s[^;&|()]*?["']?core\.hookspath["']?\s*=/i.test(input) ||
-    (/\bconfig\b/.test(input) && /core\.hookspath/i.test(input))
-  if (
-    setsHooksPath &&
-    !namesHooksPathAsTextOnly(rawInput === undefined ? input : rawInput) &&
-    !onlyEnablesRepoHooks(input)
-  ) {
+  // repo hooks path (a value, `--unset`, `--add`, `set`, `unset`, ...).
+  // `--global`, `--system` and `--file` writes are blocked.
+  const raw = rawInput === undefined ? input : rawInput
+  const setsWithDashC = /-c\s[^;&|()]*?["']?core\.hookspath["']?\s*=/i.test(
+    input
+  )
+  const namesKeyWithConfig =
+    /\bconfig\b/.test(input) && /core\.hookspath/i.test(input)
+  // A one-line command without heredocs, comments or aliases splits into the
+  // shell's statements, so the tokenized check may allow it when every
+  // statement that names the key only reads, prints or searches it. Any other
+  // command keeps the text scan: a key with a value, or an unset.
+  const setsHooksPath = canMaskMessageValues(raw)
+    ? (setsWithDashC || namesKeyWithConfig) && !namesHooksPathAsTextOnly(raw)
+    : setsWithDashC ||
+      (namesKeyWithConfig &&
+        (/core\.hookspath["']?\s*[= ]\s*\S/i.test(input) ||
+          /(?:--unset(?:-all)?|\bunset)\s+["']?core\.hookspath/i.test(input)))
+  if (setsHooksPath && !onlyEnablesRepoHooks(input)) {
     return true
   }
 
