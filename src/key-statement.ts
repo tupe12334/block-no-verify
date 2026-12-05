@@ -13,11 +13,14 @@ const READ_ACTIONS = new Set(
 const READ_FLAGS = new Set(
   [
     '--global --system --local --worktree --show-origin --show-scope',
-    '--name-only --null -z --includes --no-includes --all --regexp',
+    '--name-only --null -z --includes --no-includes',
   ]
     .join(' ')
     .split(' ')
 )
+
+/** Read flags that only the `get` sub-command takes. */
+const GET_FLAGS = new Set(['--all', '--regexp'])
 
 /** `git config` read flags that take the next word as their value. */
 const READ_FLAGS_WITH_VALUE = new Set(['--file', '-f', '--blob', '--type'])
@@ -135,6 +138,7 @@ function isConfigRead(args: string[]): boolean {
     else if (READ_FLAGS_WITH_VALUE.has(word)) skipNext = true
     else if (READ_ACTIONS.has(word) && action === undefined) action = word
     else if (!word.startsWith('-')) names.push(word)
+    else if (verb === 'get' && GET_FLAGS.has(word)) continue
     else if (!READ_FLAGS.has(word) && !/^--(?:file|blob|type)=/.test(word)) {
       return false
     }

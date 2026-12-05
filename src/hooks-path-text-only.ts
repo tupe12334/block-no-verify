@@ -10,6 +10,9 @@ import { tokenizeCommand } from './tokenize-command.js'
 /** Shell control operators that end a statement. */
 const CONTROL_OPERATORS = new Set([';', '&&', '||', '|', '|&', '&'])
 
+/** Redirections. `(`, `<(` and any other operator leave the tokenized path. */
+const REDIRECTS = new Set(['>', '>>', '<', '>&', '<&', '&>', '>|'])
+
 /** The core.hooksPath key, matched case-insensitively like git does. */
 const HOOKS_PATH = /core\.hookspath/i
 
@@ -28,18 +31,17 @@ interface Statement {
  * @param word - An argv word.
  * @returns True when the word holds the key.
  */
-function namesKey(word: string): boolean {
-  return HOOKS_PATH.test(word)
-}
+const namesKey = (word: string): boolean => HOOKS_PATH.test(word)
 
 /**
  * Splits a token stream into statements at control operators. Redirections
  * are dropped from the words. An output redirection to a file other than
  * `/dev/null`, or to a descriptor other than a number, marks the statement.
  * @param tokens - The parsed token stream.
- * @returns The statements, in order.
+ * @returns The statements, in order, or undefined when an operator such as a
+ *   subshell or a process substitution can run words this model misses.
  */
-function readStatements(tokens: ParseToken[]): Statement[] {
+function readStatements(tokens: ParseToken[]): Statement[] | undefined {
   let current: Statement = { words: [], writesFile: false, pipesOut: false }
   const statements = [current]
   let redirect: string | undefined
@@ -53,15 +55,19 @@ function readStatements(tokens: ParseToken[]): Statement[] {
         }
         redirect = undefined
       }
-    } else if ('op' in token && CONTROL_OPERATORS.has(token.op)) {
+    } else if (!('op' in token)) return undefined
+    else if (token.op === 'glob') current.words.push(token.pattern)
+    else if (CONTROL_OPERATORS.has(token.op)) {
       current.pipesOut = token.op === '|' || token.op === '|&'
       current = { words: [], writesFile: false, pipesOut: false }
       statements.push(current)
-    } else if ('op' in token && /[<>]/.test(token.op) && token.op !== '<<<') {
+    } else if (REDIRECTS.has(token.op)) {
       // A descriptor number before the operator is not an argument.
       const last = current.words.at(-1)
       if (last !== undefined && /^\d+$/.test(last)) current.words.pop()
       redirect = token.op
+    } else {
+      return undefined
     }
   }
   return statements
@@ -81,10 +87,8 @@ function dropMessageValues(words: string[]): string[] {
   let previous = ''
   for (const word of words) {
     const [option] = word.split('=')
-    const isValue =
-      MESSAGE_OPTIONS.has(previous) ||
-      (word.includes('=') && MESSAGE_OPTIONS.has(option))
-    if (!isValue) kept.push(word)
+    if (!MESSAGE_OPTIONS.has(previous) && !MESSAGE_OPTIONS.has(option))
+      kept.push(word)
     previous = word
   }
   return kept
@@ -127,7 +131,7 @@ function keyStaysText(statements: Statement[]): boolean {
  */
 export function namesHooksPathAsTextOnly(input: string): boolean {
   if (!canMaskMessageValues(input)) return false
-  let statements: Statement[]
+  let statements: Statement[] | undefined
   let nested: string[][]
   try {
     const tokens = tokenizeCommand(input)
@@ -136,6 +140,7 @@ export function namesHooksPathAsTextOnly(input: string): boolean {
   } catch {
     return false
   }
+  if (statements === undefined) return false
   const named = statements.some(statement => statement.words.some(namesKey))
   if (!named && !nested.some(words => words.some(namesKey))) return false
   const nestedWrites = nested.some(
