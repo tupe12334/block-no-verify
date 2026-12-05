@@ -76,13 +76,15 @@ function readStatements(tokens: ParseToken[]): Statement[] | undefined {
 /**
  * Drops commit message and PR body values from a git or gh statement, so
  * prose that names the key is not read as a setting. A command substitution
- * in a value is still checked, as its own nested statement.
+ * in a value is still checked, as its own nested statement. A `git config`
+ * statement keeps every word: git reads a word after the key as its value.
  * @param words - The statement's argv words.
  * @returns The words without message values.
  */
 function dropMessageValues(words: string[]): string[] {
   const program = words.find(word => !ENV_ASSIGNMENT.test(word))
-  if (program === undefined || !isMessageProgram(program)) return words
+  const keep = program === undefined || !isMessageProgram(program)
+  if (keep || words.includes('config')) return words
   const kept: string[] = []
   let previous = ''
   for (const word of words) {
