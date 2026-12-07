@@ -3,7 +3,8 @@
   "hooks": {
     "beforeShellExecution": [
       {
-        "command": "pnpm dlx block-no-verify"
+        "command": "pnpm dlx block-no-verify",
+        "failClosed": true
       }
     ]
   }
