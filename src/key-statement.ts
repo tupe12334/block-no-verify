@@ -26,8 +26,8 @@ const GET_FLAGS = new Set(['--all', '--regexp'])
 const RESERVED =
   /^(?:[{}!]|if|then|elif|else|fi|for|while|until|do|done|case|esac|select|function)$/
 
-/** `git config` read flags that take the next word as their value. */
-const READ_FLAGS_WITH_VALUE = new Set(['--file', '-f', '--blob', '--type'])
+/** `git config` read flags that take a value, in the next word or after `=`. */
+const VALUE_FLAG = /^(?:--file|-f|--blob|--type|--default)$/
 
 /** Programs that only print or search their words and never run them. */
 const TEXT_PROGRAMS = new Set(
@@ -143,11 +143,11 @@ function isConfigRead(args: string[]): boolean {
   for (const word of verb === undefined ? args : args.slice(1)) {
     if (names.length > 0) names.push(word)
     else if (skipNext) skipNext = false
-    else if (READ_FLAGS_WITH_VALUE.has(word)) skipNext = true
+    else if (VALUE_FLAG.test(word)) skipNext = true
     else if (READ_ACTIONS.has(word) && action === undefined) action = word
     else if (!word.startsWith('-')) names.push(word)
     else if (verb === 'get' && GET_FLAGS.has(word)) continue
-    else if (!READ_FLAGS.has(word) && !/^--(?:file|blob|type)=/.test(word)) {
+    else if (!READ_FLAGS.has(word) && !VALUE_FLAG.test(word.split('=')[0])) {
       return false
     }
   }
