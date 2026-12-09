@@ -1,6 +1,7 @@
 // cspell:ignore allexport shopt
 import { detectGitCommand } from './detect-git-command.js'
 import { extractNestedStatements } from './extract-nested-statements.js'
+import { isUnknownConfigWord } from './is-unknown-config-word.js'
 import { splitStatements } from './split-statements.js'
 import { tokenizeCommand } from './tokenize-command.js'
 
@@ -96,17 +97,12 @@ function hasEnvOverride(text: string): boolean {
 
 /**
  * Returns true when a statement's words set an override: a `core.hooksPath`
- * entry, or a git config variable set to a value that is not known here
- * (`GIT_CONFIG_PARAMETERS+=…` appends, and `$` or a backtick expands at run
- * time).
+ * entry, or a git config variable whose effect is not known here.
  * @param words - The statement's argv words.
  * @returns True when the words may set a git config override.
  */
 function setsOverride(words: string[]): boolean {
-  return (
-    hasEnvOverride(words.join(' ')) ||
-    words.some(word => /^GIT_CONFIG_\w+\+?=/.test(word))
-  )
+  return hasEnvOverride(words.join(' ')) || words.some(isUnknownConfigWord)
 }
 
 /**
