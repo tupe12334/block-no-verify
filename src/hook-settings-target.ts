@@ -1,8 +1,9 @@
 /**
- * Every `-C` and `cd <x>` word: each one moves git to another directory. `-C`
- * needs no space after it: git reads `-C/dir` and `-C=dir` as a directory too.
+ * Every `-C` and `cd` word: each one moves git to another directory. `-C`
+ * needs no space after it (git reads `-C/dir` and `-C=dir` too), and either
+ * word may be quoted (`"-C"`, `'cd'`) or end at `;`.
  */
-const DIR_WORDS = /(?:^|\s)-C|(?:^|[\s;&|(])cd\s/g
+const DIR_WORDS = /(?:^|\s)["']?-C|(?:^|[\s;&|(])["']?cd["']?(?=[\s;&|)]|$)/g
 
 /**
  * `cd <dir> &&` at the very start of the input. The directory is a literal:

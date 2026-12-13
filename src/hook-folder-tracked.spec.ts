@@ -60,6 +60,11 @@ describe('isHookFolderTracked', () => {
     expect(isHookFolderTracked('.githooks')).toBe(true)
   })
 
+  it('fails in a given directory that is not a work tree', () => {
+    fakeGit.inside = 'false'
+    expect(isHookFolderTracked('.githooks', '/repo/.git')).toBe(false)
+  })
+
   it('fails when git fails', () => {
     fakeGit.fails = true
     expect(isHookFolderTracked('.githooks')).toBe(false)
