@@ -7,11 +7,17 @@ const fakeGit = vi.hoisted(() => ({
   inside: 'true',
   fails: false,
   calls: new Array<string[]>(),
+  opts: new Array<{ cwd?: string } | undefined>(),
 }))
 
 vi.mock('node:child_process', () => ({
-  execFileSync: (_file: string, args: string[]): string => {
+  execFileSync: (
+    _file: string,
+    args: string[],
+    opts?: { cwd?: string }
+  ): string => {
     fakeGit.calls.push(args)
+    fakeGit.opts.push(opts)
     if (fakeGit.fails) throw new Error()
     return args[0] === 'rev-parse' ? `${fakeGit.inside}\n` : fakeGit.tracked
   },
@@ -54,8 +60,24 @@ describe('isHookFolderTracked', () => {
     expect(isHookFolderTracked('.githooks')).toBe(true)
   })
 
+  it('fails in a given directory that is not a work tree', () => {
+    fakeGit.inside = 'false'
+    expect(isHookFolderTracked('.githooks', '/repo/.git')).toBe(false)
+  })
+
   it('fails when git fails', () => {
     fakeGit.fails = true
     expect(isHookFolderTracked('.githooks')).toBe(false)
+  })
+
+  it('runs both git calls in the given directory', () => {
+    fakeGit.calls = []
+    fakeGit.opts = []
+    isHookFolderTracked('.githooks', '/some/dir')
+    expect(fakeGit.calls).toHaveLength(2)
+    expect(fakeGit.opts.map(opt => opt?.cwd)).toEqual([
+      '/some/dir',
+      '/some/dir',
+    ])
   })
 })
