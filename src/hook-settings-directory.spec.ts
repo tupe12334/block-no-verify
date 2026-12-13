@@ -8,7 +8,7 @@ describe('hookSettingsDirectory', () => {
   it.each([
     [`git -C /other config ${HP} .githooks`, '/other'],
     [`cd /other && git config ${HP} .githooks`, '/other'],
-    [`git -C ../repo config ${HP} .githooks`, '../repo'],
+    [`git -C ../repo config ${HP} .githooks`, undefined],
     [`git config ${HP} .githooks`, undefined],
     [`git -C $X config ${HP} .githooks`, undefined],
     ['git push origin main', undefined],

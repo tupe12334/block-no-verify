@@ -6,16 +6,17 @@
 const DIR_WORDS = /(?:^|\s)["']?-C|(?:^|[\s;&|(])["']?cd["']?(?=[\s;&|)]|$)/g
 
 /**
- * `cd <dir> &&` at the very start of the input. The directory is a literal:
- * no `$`, backtick, `~`, glob or space, and no leading `-`. It may be quoted
+ * `cd <dir> &&` at the very start of the input. The directory is an absolute
+ * literal: it starts with `/`, with no `$`, backtick, `~`, glob or space. A
+ * relative one is refused: the hook's directory may differ from the shell's. It may be quoted
  * with `"` or `'`.
  */
 const LEADING_CD =
-  /^\s*cd\s+(?:"([\w@%+=:,./][\w@%+=:,./-]*)"|'([\w@%+=:,./][\w@%+=:,./-]*)'|([\w@%+=:,./][\w@%+=:,./-]*))\s*&&\s/
+  /^\s*cd\s+(?:"(\/[\w@%+=:,./-]*)"|'(\/[\w@%+=:,./-]*)'|(\/[\w@%+=:,./-]*))\s*&&\s/
 
 /** `git -C <dir> ` at the start of a statement, with the same literal rule. */
 const GIT_DASH_C =
-  /^\s*git\s+-C\s+(?:"([\w@%+=:,./][\w@%+=:,./-]*)"|'([\w@%+=:,./][\w@%+=:,./-]*)'|([\w@%+=:,./][\w@%+=:,./-]*))\s/
+  /^\s*git\s+-C\s+(?:"(\/[\w@%+=:,./-]*)"|'(\/[\w@%+=:,./-]*)'|(\/[\w@%+=:,./-]*))\s/
 
 /** A literal directory, or `'unsafe'` when the -C or cd form is not allowed. */
 type HookSettingsTarget = { dir?: string } | 'unsafe'
