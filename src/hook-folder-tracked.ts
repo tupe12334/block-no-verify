@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process'
  * working directory. Outside a git work tree there is nothing to check, so the
  * folder passes, unless a directory is given: that one must be a work tree.
  * Inside one, the folder must hold at least one file in HEAD: an agent could
- * otherwise create an empty or staged `.githooks` to bypass hooks. `--full-tree` lists paths from the repo root, where git runs hooks.
+ * otherwise create an empty or staged `.githooks` to bypass hooks.
+ * `--full-tree` lists paths from the repo root, where git runs hooks.
  * Any git failure returns false, so the command is blocked (fail closed).
  * @param folder - The canonical hook folder, such as `.githooks`.
  * @param cwd - The directory git runs in. Defaults to the hook's own directory;

@@ -32,6 +32,19 @@ function captured(match: RegExpExecArray): string {
 }
 
 /**
+ * A `.` or `..` segment is refused: the shell's `cd` resolves `..` in the link
+ * path, while git runs in the real directory, so a symlink could point the
+ * check at one repo and the setting at another.
+ * @param dir - The captured absolute directory.
+ * @returns `{ dir }`, or `'unsafe'` when a segment is `.` or `..`.
+ */
+function literalDir(dir: string): HookSettingsTarget {
+  return dir.split('/').some(part => part === '.' || part === '..')
+    ? 'unsafe'
+    : { dir }
+}
+
+/**
  * Returns the directory that the core.hooksPath settings run in: none (the
  * hook's own directory), a literal directory, or unsafe. Exactly one `-C` or
  * `cd` word is allowed. It must be either a `cd <dir> &&` at the very start of
@@ -46,10 +59,10 @@ export function hookSettingsTarget(input: string): HookSettingsTarget {
   if (found === null) return {}
   if (found.length > 1) return 'unsafe'
   const cd = LEADING_CD.exec(input)
-  if (cd !== null) return { dir: captured(cd) }
+  if (cd !== null) return literalDir(captured(cd))
   const naming = input
     .split(/[;&|()\n]/)
     .filter(part => /core\.hookspath/i.test(part))
   const dashC = naming.length === 1 ? GIT_DASH_C.exec(naming[0]) : null
-  return dashC === null ? 'unsafe' : { dir: captured(dashC) }
+  return dashC === null ? 'unsafe' : literalDir(captured(dashC))
 }
