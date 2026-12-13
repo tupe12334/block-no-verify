@@ -14,6 +14,13 @@ describe('allowedHookFolderSettings', () => {
   })
 
   it.each([
+    `git -C /other -c ${HP}=.githooks commit`,
+    `cd /other && git config ${HP} .githooks`,
+  ])('returns the folder for a literal redirect: %j', command => {
+    expect(allowedHookFolderSettings(command)).toEqual(['.githooks'])
+  })
+
+  it.each([
     `git config ${HP} /dev/null`,
     `git config ${HP} ../x`,
     `git config ${HP}=.githooks`,
@@ -21,8 +28,8 @@ describe('allowedHookFolderSettings', () => {
     `git -c ${HP}=.githooks -c ${HP}=/tmp/x commit`,
     `git config ${HP} .githooks && git config ${HP} $HOOKS`,
     `git -c ${HP}= push`,
-    `git -C /other -c ${HP}=.githooks commit`,
-    `cd /other && git config ${HP} .githooks`,
+    `git -C $X config ${HP} .githooks`,
+    `git -C /other config ${HP} .githooks && git config ${HP} .githooks`,
     `GIT_DIR=/x git config ${HP} .githooks`,
     `pushd /other >/dev/null; git config ${HP} .githooks`,
   ])('returns undefined for %j', command => {

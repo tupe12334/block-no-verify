@@ -2,17 +2,35 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { checkCommand } from './check-command.js'
 import { hasHooksPathOverride } from './has-hooks-path-override.js'
 
-// Fake git: `rev-parse` prints `inside`, `ls-files` prints `tracked`.
-const fakeGit = vi.hoisted(() => ({
-  tracked: '',
-  inside: 'true',
-  fails: false,
-}))
+interface FakeGit {
+  tracked: string
+  inside: string
+  fails: boolean
+  trackedByDir: Map<string, string>
+}
+
+// Fake git: `rev-parse` prints `inside`, `ls-files` prints `tracked`, or the
+// `trackedByDir` entry for the `cwd` the call runs in.
+const fakeGit = vi.hoisted(
+  (): FakeGit => ({
+    tracked: '',
+    inside: 'true',
+    fails: false,
+    trackedByDir: new Map(),
+  })
+)
 
 vi.mock('node:child_process', () => ({
-  execFileSync: (_file: string, args: string[]): string => {
+  execFileSync: (
+    _file: string,
+    args: string[],
+    opts?: { cwd?: string }
+  ): string => {
     if (fakeGit.fails) throw new Error()
-    return args[0] === 'rev-parse' ? `${fakeGit.inside}\n` : fakeGit.tracked
+    if (args[0] === 'rev-parse') return `${fakeGit.inside}\n`
+    const dir = opts?.cwd
+    const byDir = dir === undefined ? undefined : fakeGit.trackedByDir.get(dir)
+    return byDir === undefined ? fakeGit.tracked : byDir
   },
 }))
 
@@ -24,6 +42,7 @@ function setGit(tracked: string, inside = 'true'): void {
   fakeGit.tracked = tracked
   fakeGit.inside = inside
   fakeGit.fails = false
+  fakeGit.trackedByDir = new Map()
 }
 
 describe('core.hooksPath set to a standard in-repo hook folder', () => {
@@ -70,8 +89,6 @@ describe('core.hooksPath with a redirect to another repo or directory', () => {
   })
 
   it.each([
-    `git -C /other -c ${HP}=.githooks commit -m x`,
-    `cd /other && git config ${HP} .githooks`,
     `pushd /other >/dev/null; git config ${HP} .githooks`,
     `pushd /other && git config ${HP} .githooks; popd`,
     `GIT_DIR=/x git config ${HP} .githooks`,
@@ -80,6 +97,67 @@ describe('core.hooksPath with a redirect to another repo or directory', () => {
     `GIT_WORK_TREE=/other git config ${HP} .githooks`,
   ])('blocks %j', command => {
     expect(hasHooksPathOverride(command)).toBe(true)
+  })
+})
+
+describe('core.hooksPath in another directory (git -C, leading cd)', () => {
+  beforeEach(() => {
+    setGit('')
+    fakeGit.trackedByDir.set('/other', '.githooks/pre-push\n')
+  })
+
+  it.each([
+    `git -C /other config ${HP} .githooks`,
+    `git -C "/other" config --local ${HP} .githooks`,
+    `cd /other && git config ${HP} .githooks`,
+    `cd '/other' && git config ${HP} ./.githooks/`,
+    `git -C /other -c ${HP}=.githooks push`,
+  ])('allows %j when /other has a tracked folder', command => {
+    expect(hasHooksPathOverride(command)).toBe(false)
+    expect(checkCommand(command).blocked).toBe(false)
+  })
+
+  it.each([
+    `git -C /other config ${HP} /dev/null`,
+    `git -C /other config ${HP} ../x`,
+    `git -C /other config ${HP} /tmp/x`,
+    `git -C /other config --global ${HP} .githooks`,
+    `git -C $DIR config ${HP} .githooks`,
+    `git -C ~/x config ${HP} .githooks`,
+    `git -C /a -C /b config ${HP} .githooks`,
+    `cd /other && cd /x && git config ${HP} .githooks`,
+    `cd /other; git config ${HP} .githooks`,
+    `git -C /other status && git config ${HP} .githooks`,
+    `git -C /other config ${HP} .githooks && git config ${HP} .githooks`,
+    `git -C /other config ${HP} .githooks; cd /x`,
+    `GIT_DIR=/x git -C /other config ${HP} .githooks`,
+    `git -C /other config ${HP}=.githooks`,
+  ])('blocks %j', command => {
+    expect(hasHooksPathOverride(command)).toBe(true)
+  })
+
+  it('blocks the env form with a leading cd', () => {
+    expect(
+      hasHooksPathOverride(
+        `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=${HP} GIT_CONFIG_VALUE_0=.githooks cd /other && git config ${HP} .githooks`
+      )
+    ).toBe(true)
+  })
+
+  it.each([
+    `git -C /other config ${HP} .githooks`,
+    `cd /other && git config ${HP} .githooks`,
+  ])('blocks %j when /other has no tracked folder', command => {
+    fakeGit.trackedByDir.set('/other', '')
+    fakeGit.tracked = '.githooks/pre-push\n'
+    expect(hasHooksPathOverride(command)).toBe(true)
+  })
+
+  it('blocks a -C redirect when git fails (fail closed)', () => {
+    fakeGit.fails = true
+    expect(hasHooksPathOverride(`git -C /other config ${HP} .githooks`)).toBe(
+      true
+    )
   })
 })
 

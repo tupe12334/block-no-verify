@@ -8,13 +8,16 @@ import { execFileSync } from 'node:child_process'
  * hooks. `--full-tree` lists paths from the repo root, where git runs hooks.
  * Any git failure returns false, so the command is blocked (fail closed).
  * @param folder - The canonical hook folder, such as `.githooks`.
+ * @param cwd - The directory git runs in. Defaults to the hook's own directory;
+ *   a `git -C <dir>` or `cd <dir> &&` setting passes its directory here.
  * @returns True when the folder passes the check.
  */
-export function isHookFolderTracked(folder: string): boolean {
+export function isHookFolderTracked(folder: string, cwd?: string): boolean {
   try {
     const inside = execFileSync('git', ['rev-parse', '--is-inside-work-tree'], {
       encoding: 'utf8',
       timeout: 2000,
+      cwd,
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim()
     if (inside !== 'true') return true
@@ -22,7 +25,12 @@ export function isHookFolderTracked(folder: string): boolean {
     const listed = execFileSync(
       'git',
       ['ls-tree', '-r', '--name-only', '--full-tree', 'HEAD'],
-      { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }
+      {
+        encoding: 'utf8',
+        timeout: 2000,
+        cwd,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }
     )
     return listed.split('\n').some(path => path.startsWith(`${folder}/`))
   } catch {

@@ -1,6 +1,7 @@
 import { allowedHookFolderSettings } from './allowed-hook-folder-settings.js'
 import { canMaskMessageValues } from './can-mask-message-values.js'
 import { hasEnvOverrideThatRuns } from './hooks-path-env-scope.js'
+import { hookSettingsDirectory } from './hook-settings-directory.js'
 import { isHookFolderTracked } from './hook-folder-tracked.js'
 import { namesHooksPathAsTextOnly } from './hooks-path-text-only.js'
 
@@ -11,7 +12,9 @@ import { namesHooksPathAsTextOnly } from './hooks-path-text-only.js'
  * folder must hold a committed file, checked from the hook's working
  * directory. A setting inside an `ssh ` statement runs in the remote shell, so
  * that check is skipped for it. Each statement is judged on its own, so an
- * `ssh` word elsewhere in the command does not skip the check.
+ * `ssh` word elsewhere in the command does not skip the check. A
+ * `git -C <dir>` or leading `cd <dir> &&` makes the tracked check run in that
+ * directory.
  * @param input - The command string to scan.
  * @returns True when the core.hooksPath settings are all allowed.
  */
@@ -21,7 +24,10 @@ function onlyEnablesRepoHooks(input: string): boolean {
   const runsLocally = input
     .split(/[;&|()\n]/)
     .some(part => /core\.hookspath/i.test(part) && !/^\s*ssh\s/.test(part))
-  return !runsLocally || folders.every(isHookFolderTracked)
+  const dir = hookSettingsDirectory(input)
+  return (
+    !runsLocally || folders.every(folder => isHookFolderTracked(folder, dir))
+  )
 }
 
 /**
