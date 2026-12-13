@@ -11,6 +11,9 @@ describe('hookSettingsTarget', () => {
     [`cd '/other' && git config ${HP} .githooks`, { dir: '/other' }],
     [`cd /other; git config ${HP} .githooks`, 'unsafe'],
     [`git -C $X config ${HP} .githooks`, 'unsafe'],
+    [`git -C/other config ${HP} .githooks`, 'unsafe'],
+    [`git -C"/other" config ${HP} .githooks`, 'unsafe'],
+    [`git -C=/other config ${HP} .githooks`, 'unsafe'],
     [`git -C /a -C /b config ${HP} .githooks`, 'unsafe'],
     [`git -C /other status && git config ${HP} .githooks`, 'unsafe'],
   ])('%j gives %j', (command, target) => {
