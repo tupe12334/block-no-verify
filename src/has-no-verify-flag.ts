@@ -129,6 +129,24 @@ function statementCommands(statement: string[]): GitCommand[] {
 }
 
 /**
+ * Returns the words of a git statement that git itself receives: from the
+ * first `git` word on. Words before it are another program's, so a
+ * PowerShell `-ne` or a `nice -n 5` is not read as `-n` (#86). When git
+ * gets an unresolved expansion (`$a` parses to an empty word), an earlier
+ * word may set its value (`read -r a <<< -n`), so the whole statement is
+ * kept.
+ * @param statement - The statement's string argv tokens.
+ * @returns The words to scan for a bypass flag.
+ */
+function gitArgv(statement: string[]): string[] {
+  const argv = statement.slice(statement.findIndex(isGitToken))
+  const unresolved = argv.some(
+    word => word === '' || word.startsWith('$') || word.startsWith('`')
+  )
+  return unresolved ? statement : argv
+}
+
+/**
  * Checks if the input contains a --no-verify flag for a specific git command.
  *
  * The input is normalized for ANSI-C/locale quoting and line continuations
@@ -177,7 +195,7 @@ export function hasNoVerifyFlag(input: string, command: GitCommand): boolean {
     const commands = statementCommands(statement)
     if (commands.length === 0) continue
     anyGitStatement = true
-    if (anyReadingHasNoVerifyFlag(statement, commands)) return true
+    if (anyReadingHasNoVerifyFlag(gitArgv(statement), commands)) return true
   }
   if (anyGitStatement) return false
   return statements.some(statement =>
