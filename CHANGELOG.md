@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.10
+
+### Patch Changes
+
+- 981ad45: Read only the words from `git` on when a statement invokes git, so a PowerShell `-ne` or a `nice -n 5` before `git commit` is no longer read as `-n` (#86).
+
 ## 1.4.9
 
 ### Patch Changes
