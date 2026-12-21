@@ -36,6 +36,11 @@ const ALLOWED = [
   `grep -rn ${HP} .git/config | head -3`,
   // Text in an echo argument is not run (was blocked before 1.4.8).
   `echo 'HP=/dev/null git --config-env=${HP}=HP commit'`,
+  // #190: --default takes a value and only changes what a read prints.
+  `git config --default '' --get ${HP}`,
+  `git config --get --default=none ${HP}`,
+  `git config get --default '' ${HP}`,
+  `git config --show-origin --default '' --get ${HP} || true`,
 ]
 
 const BLOCKED = [
@@ -121,6 +126,15 @@ const BLOCKED = [
   'git commit -n -m x',
   'git push --no-verify',
   'git merge --no-verify topic',
+  // #190: reads are allowed, writes and per-command overrides still block.
+  `git config --default x ${HP} /dev/null`,
+  `git config --default=x ${HP} /dev/null`,
+  `git config set --default x ${HP} /dev/null`,
+  `git config --default x --unset ${HP}`,
+  `git config --default x --add ${HP} /dev/null`,
+  `git config --get ${HP}; git config --default x ${HP} /dev/null`,
+  `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=${HP} GIT_CONFIG_VALUE_0=/dev/null git commit -m x`,
+  `GIT_CONFIG_PARAMETERS="'${HP}=/dev/null'" git commit -m x`,
 ]
 
 describe('core.hooksPath reads and text mentions', () => {
