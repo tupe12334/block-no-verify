@@ -56,4 +56,32 @@ describe('hasHooksPathOverride scope', () => {
       expect(hasHooksPathOverride(command)).toBe(true)
     })
   })
+
+  describe('allows a git config entry whose key is known and is not the hooks path', () => {
+    it.each([
+      'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf GIT_CONFIG_VALUE_0=ssh://git@github.com/ npm ci',
+      'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=x git commit -m y',
+      "mailer send --body 'set GIT_CONFIG_COUNT=1'",
+      "mailer send --body 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.x npm ci'",
+    ])('allows %j', command => {
+      expect(hasHooksPathOverride(command)).toBe(false)
+    })
+  })
+
+  describe('blocks a git config variable whose effect is not known here', () => {
+    it.each([
+      'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=$KEY GIT_CONFIG_VALUE_0=/dev/null npm run release',
+      'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="$KEY" GIT_CONFIG_VALUE_0=/dev/null npm run release',
+      'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=${KEY} GIT_CONFIG_VALUE_0=/dev/null npm run release',
+      'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=`cat k` GIT_CONFIG_VALUE_0=/dev/null npm run release',
+      'GIT_CONFIG_COUNT=$N GIT_CONFIG_KEY_0=x npm run release',
+      'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=/tmp/x npm run release',
+      'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=includeIf.x.path GIT_CONFIG_VALUE_0=/tmp/x npm run release',
+      'GIT_CONFIG_GLOBAL=/tmp/x npm run release',
+      'GIT_CONFIG_SYSTEM=/tmp/x npm run release',
+      `${OVERRIDE} npm run release`,
+    ])('blocks %j', command => {
+      expect(hasHooksPathOverride(command)).toBe(true)
+    })
+  })
 })
