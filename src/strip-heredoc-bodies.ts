@@ -1,4 +1,6 @@
 import { commandWords } from './command-words.js'
+import { isPlainCommandList } from './is-plain-command-list.js'
+import { readsCommitMessage } from './reads-commit-message.js'
 
 /**
  * Matches a heredoc operator and its delimiter: `<<EOF`, `<<-EOF`, `<<'EOF'`,
@@ -91,29 +93,6 @@ function hasLiveExpansion(line: string): boolean {
 const PLAIN_CAT_HEREDOC = /^\s*cat\s+<<-?\s*\\?['"]?\w+['"]?\s*$/
 
 /**
- * Chooses what to keep of a heredoc body. A shell that runs it keeps all of it.
- * A quoted body of a plain `cat` is data and is dropped. Any other quoted
- * body is kept, because its consumer may execute it (`cat <<\EOF | bash`,
- * `tee s.sh <<\EOF`). An unquoted body keeps only its substitution lines.
- * @param line - The line that opens the heredoc.
- * @param shell - True when the line feeds its heredocs to a shell (see
- *   {@link feedsShell}).
- * @param quoted - True when the delimiter is quoted or escaped.
- * @param standalone - True when the input has no substitution, pipe or redirect.
- * @returns What to keep of the body.
- */
-function keepMode(
-  line: string,
-  shell: boolean,
-  quoted: boolean,
-  standalone: boolean
-): PendingBody['keep'] {
-  if (shell) return 'all'
-  if (!quoted) return 'expansions'
-  return standalone && PLAIN_CAT_HEREDOC.test(line) ? 'none' : 'all'
-}
-
-/**
  * Returns true when the whole input is a plain heredoc read: no substitution,
  * pipe, list operator, grouping or redirect other than the heredoc operator
  * itself. Only then is the output of a `cat` body certainly not run. A `cat`
@@ -124,6 +103,53 @@ function keepMode(
  */
 function isStandaloneInput(input: string): boolean {
   return !/\$\(|`|<\(|>\(|[|;&<>()]/.test(input.replace(/<<-?/g, ''))
+}
+
+/** What to keep of the bodies that one line opens, by delimiter kind. */
+interface KeepModes {
+  quoted: PendingBody['keep']
+  unquoted: PendingBody['keep']
+}
+
+/**
+ * Removes heredoc body lines from a command string.
+ * @param input - The raw command string.
+ * @param modesOf - Chooses what to keep of the bodies a line opens. It is
+ *   called once per line, not once per heredoc.
+ * @returns The command string with the opening and closing lines intact.
+ */
+function filterBodies(
+  input: string,
+  modesOf: (line: string) => KeepModes
+): string {
+  const result: string[] = []
+  const queue: PendingBody[] = []
+
+  for (const line of input.split('\n')) {
+    if (queue.length > 0) {
+      const head = queue[0]
+      const candidate = head.stripTabs ? line.replace(/^\t+/, '') : line
+      const isTerminator = candidate === head.delimiter
+      if (isTerminator || keepsBodyLine(head.keep, line)) result.push(line)
+      if (isTerminator) queue.shift()
+      continue
+    }
+
+    result.push(line)
+    const matches = [...line.matchAll(HEREDOC_START)]
+    if (matches.length === 0) continue
+    const modes = modesOf(line)
+    for (const match of matches) {
+      const word = match[2]
+      queue.push({
+        delimiter: word.replace(/\\(.)|['"]/g, '$1'),
+        stripTabs: match[1] === '-',
+        keep: /['"\\]/.test(word) ? modes.quoted : modes.unquoted,
+      })
+    }
+  }
+
+  return result.join('\n')
 }
 
 /**
@@ -140,36 +166,21 @@ function isStandaloneInput(input: string): boolean {
  *   leaving the opening `<<DELIM` and the closing delimiter line intact.
  */
 export function stripHeredocBodies(input: string): string {
-  const lines = input.split('\n')
-  const result: string[] = []
-  const queue: PendingBody[] = []
   const standalone = isStandaloneInput(input)
+  const plainList = isPlainCommandList(
+    filterBodies(input, () => ({ quoted: 'none', unquoted: 'none' }))
+  )
 
-  for (const line of lines) {
-    if (queue.length > 0) {
-      const head = queue[0]
-      const candidate = head.stripTabs ? line.replace(/^\t+/, '') : line
-      const isTerminator = candidate === head.delimiter
-      if (isTerminator || keepsBodyLine(head.keep, line)) result.push(line)
-      if (isTerminator) queue.shift()
-      continue
-    }
-
-    result.push(line)
-    // Read once per line, not once per heredoc: the answer is the same for
-    // every heredoc on the line.
-    let shell: boolean | undefined
-    for (const match of line.matchAll(HEREDOC_START)) {
-      const word = match[2]
-      const quoted = /['"\\]/.test(word)
-      shell = shell === undefined ? feedsShell(line) : shell
-      queue.push({
-        delimiter: word.replace(/\\(.)|['"]/g, '$1'),
-        stripTabs: match[1] === '-',
-        keep: keepMode(line, shell, quoted, standalone),
-      })
-    }
-  }
-
-  return result.join('\n')
+  return filterBodies(input, line => {
+    // A shell that runs the bodies keeps all of them.
+    if (feedsShell(line)) return { quoted: 'all', unquoted: 'all' }
+    // A quoted body of a plain `cat` or of a commit message is data. Any other
+    // quoted body is kept, because its consumer may execute it
+    // (`cat <<\EOF | bash`, `tee s.sh <<\EOF`). An unquoted body keeps only
+    // its substitution lines.
+    const isData =
+      (standalone && PLAIN_CAT_HEREDOC.test(line)) ||
+      (plainList && readsCommitMessage(line))
+    return { quoted: isData ? 'none' : 'all', unquoted: 'expansions' }
+  })
 }
